@@ -1,0 +1,7 @@
+# Ovaj direktorij nije javan. Ako ga poslužitelj greškom izloži, zabrani pristup i izvršavanje.
+Require all denied
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+RemoveHandler .php .phtml .php3 .php4 .php5 .phar
+RemoveType .php .phtml .php3 .php4 .php5 .phar
