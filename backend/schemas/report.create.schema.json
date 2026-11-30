@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kvartfix.local/schemas/report.create.schema.json",
+  "title": "Nova prijava komunalnog problema",
+  "description": "Tijelo zahtjeva POST /api/v1/prijave",
+  "type": "object",
+  "required": ["title", "description", "categoryId", "lat", "lng"],
+  "additionalProperties": false,
+  "properties": {
+    "title": { "type": "string", "minLength": 5, "maxLength": 150 },
+    "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+    "categoryId": { "type": "integer", "minimum": 1 },
+    "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+    "lng": { "type": "number", "minimum": -180, "maximum": 180 },
+    "address": { "type": ["string", "null"], "maxLength": 255 },
+    "addressSource": { "type": ["string", "null"], "enum": ["geocoder", "manual", null] },
+    "isAnonymous": { "type": "boolean" }
+  }
+}
