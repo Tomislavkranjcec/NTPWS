@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kvartfix.local/schemas/register.schema.json",
+  "title": "Registracija korisnika",
+  "description": "Tijelo zahtjeva POST /api/v1/auth/registracija. Polje za ulogu NIJE dopušteno.",
+  "type": "object",
+  "required": ["email", "password", "passwordConfirm", "firstName", "lastName"],
+  "additionalProperties": false,
+  "properties": {
+    "email": { "type": "string", "format": "email", "maxLength": 190 },
+    "password": { "type": "string", "minLength": 8, "maxLength": 72 },
+    "passwordConfirm": { "type": "string" },
+    "firstName": { "type": "string", "minLength": 2, "maxLength": 60 },
+    "lastName": { "type": "string", "minLength": 2, "maxLength": 60 },
+    "neighborhood": { "type": ["string", "null"], "maxLength": 100 }
+  }
+}

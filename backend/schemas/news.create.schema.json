@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kvartfix.local/schemas/news.create.schema.json",
+  "title": "Nova vijest",
+  "description": "Tijelo zahtjeva POST /api/v1/vijesti",
+  "type": "object",
+  "required": ["title", "summary", "content", "categoryId"],
+  "additionalProperties": false,
+  "properties": {
+    "title": { "type": "string", "minLength": 5, "maxLength": 200 },
+    "summary": { "type": "string", "minLength": 10, "maxLength": 500 },
+    "content": { "type": "string", "minLength": 1, "maxLength": 200000 },
+    "categoryId": { "type": "integer", "minimum": 1 },
+    "status": { "type": "string", "enum": ["draft", "published"] },
+    "isFeatured": { "type": "boolean" },
+    "publishedAt": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2})?([+-]\\d{2}:\\d{2}|Z)?)?$" }
+  }
+}
