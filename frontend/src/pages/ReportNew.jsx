@@ -1,0 +1,315 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { api, ApiError, qs } from '../api/client'
+import { useApi } from '../api/useApi'
+import { LocationPicker } from '../components/Maps'
+import { Field, FormError } from '../components/ui'
+import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
+import { formatDateTime, STATUS, timeAgo } from '../utils/format'
+
+const MAX_FILES = 4
+const MAX_BYTES = 5 * 1024 * 1024
+const TYPES = ['image/jpeg', 'image/png', 'image/webp']
+
+export default function ReportNew() {
+  const { user, ready } = useAuth()
+  const navigate = useNavigate()
+  const toast = useToast()
+  const categories = useApi('/kategorije-prijava')
+
+  const [position, setPosition] = useState(null)
+  const [geo, setGeo] = useState({ loading: false, error: null, result: null })
+  const [address, setAddress] = useState('')
+  const [addressSource, setAddressSource] = useState(null)
+  const [search, setSearch] = useState('')
+  const [searchResults, setSearchResults] = useState(null)
+  const [form, setForm] = useState({ title: '', description: '', categoryId: '', isAnonymous: false })
+  const [files, setFiles] = useState([])
+  const [errors, setErrors] = useState({})
+  const [formError, setFormError] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [nearby, setNearby] = useState([])
+  const [voted, setVoted] = useState({})
+  const fileInput = useRef(null)
+
+  // obrnuto geokodiranje preko NAŠEG backenda (koji zove Nominatim)
+  useEffect(() => {
+    if (!position) return
+    const controller = new AbortController()
+    setGeo({ loading: true, error: null, result: null })
+    api('/geo/adresa' + qs({ lat: position.lat.toFixed(6), lng: position.lng.toFixed(6) }), { signal: controller.signal })
+      .then((json) => {
+        setGeo({ loading: false, error: null, result: json.data })
+        setAddress(json.data.address)
+        setAddressSource('geocoder')
+      })
+      .catch((e) => {
+        if (e.name === 'AbortError') return
+        setGeo({ loading: false, error: e, result: null })
+        setAddressSource('manual')
+      })
+    return () => controller.abort()
+  }, [position])
+
+  // mogući duplikati: otvorene prijave u krugu 150 m (ista kategorija ako je odabrana)
+  useEffect(() => {
+    if (!position) return
+    const t = setTimeout(() => {
+      api('/prijave/blizu' + qs({ lat: position.lat.toFixed(6), lng: position.lng.toFixed(6), radius: 150, kategorija: form.categoryId }))
+        .then((json) => setNearby(json.data))
+        .catch(() => setNearby([]))
+    }, 300)
+    return () => clearTimeout(t)
+  }, [position, form.categoryId])
+
+  useEffect(() => () => files.forEach((f) => URL.revokeObjectURL(f.preview)), [files])
+
+  if (ready && !user) {
+    return (
+      <div className="container section narrow center">
+        <div className="card pad">
+          <h1>Prijava problema</h1>
+          <p>Za prijavu problema potrebno je biti prijavljen – tako vas možemo obavijestiti kad problem bude riješen.</p>
+          <div className="row-center">
+            <Link to="/prijava" state={{ from: '/prijave/nova' }} className="btn btn-primary">Prijava</Link>
+            <Link to="/registracija" className="btn btn-outline">Registracija</Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
+
+  const useMyLocation = () => {
+    if (!navigator.geolocation) return toast('Preglednik ne podržava određivanje lokacije.', 'error')
+    navigator.geolocation.getCurrentPosition(
+      (p) => setPosition({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => toast('Lokaciju nije moguće odrediti. Označite mjesto na karti.', 'error'),
+      { enableHighAccuracy: true, timeout: 10000 }
+    )
+  }
+
+  const doSearch = async (e) => {
+    e.preventDefault()
+    if (search.trim().length < 3) return
+    setSearchResults({ loading: true })
+    try {
+      const json = await api('/geo/pretraga' + qs({ q: search.trim() }))
+      setSearchResults({ items: json.data.results, fetchedAt: json.data.fetchedAt, cached: json.data.cached })
+    } catch (err) {
+      setSearchResults({ error: err })
+    }
+  }
+
+  const addFiles = (list) => {
+    const incoming = Array.from(list)
+    const problems = []
+    const ok = incoming.filter((f) => {
+      if (!TYPES.includes(f.type)) { problems.push(`${f.name}: dopušteni su JPG, PNG i WebP`); return false }
+      if (f.size > MAX_BYTES) { problems.push(`${f.name}: najviše 5 MB`); return false }
+      return true
+    })
+    const room = MAX_FILES - files.length
+    if (ok.length > room) problems.push(`Najviše ${MAX_FILES} fotografije.`)
+    setFiles((prev) => [...prev, ...ok.slice(0, room).map((f) => ({ file: f, preview: URL.createObjectURL(f) }))])
+    setErrors((e) => ({ ...e, images: problems.length ? problems.join(' · ') : undefined }))
+  }
+
+  const vote = async (id) => {
+    try {
+      await api(`/prijave/${id}/glas`, { method: 'POST' })
+      setVoted((v) => ({ ...v, [id]: true }))
+      setNearby((list) => list.map((n) => (n.id === id ? { ...n, votesCount: n.votesCount + 1 } : n)))
+      toast('Hvala! Vaš glas je zabilježen i pratit ćete tu prijavu.')
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const validate = () => {
+    const e = {}
+    if (!position) e.location = 'Označite lokaciju problema na karti.'
+    if (form.title.trim().length < 5) e.title = 'Naslov mora imati najmanje 5 znakova.'
+    if (form.description.trim().length < 10) e.description = 'Opis mora imati najmanje 10 znakova.'
+    if (!form.categoryId) e.categoryId = 'Odaberite kategoriju.'
+    return e
+  }
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setFormError(null)
+    const clientErrors = validate()
+    setErrors(clientErrors)
+    if (Object.keys(clientErrors).length) {
+      document.querySelector('.has-error, .location-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
+    setBusy(true)
+    try {
+      const json = await api('/prijave', {
+        method: 'POST',
+        body: {
+          title: form.title.trim(),
+          description: form.description.trim(),
+          categoryId: Number(form.categoryId),
+          lat: Number(position.lat.toFixed(6)),
+          lng: Number(position.lng.toFixed(6)),
+          address: address.trim() || null,
+          addressSource: address.trim() ? addressSource ?? 'manual' : null,
+          isAnonymous: form.isAnonymous,
+        },
+      })
+      const id = json.data.id
+      if (files.length) {
+        const fd = new FormData()
+        files.forEach((f) => fd.append('images[]', f.file))
+        fd.append('kind', 'prijava')
+        try {
+          await api(`/prijave/${id}/slike`, { method: 'POST', form: fd })
+        } catch (err) {
+          toast(`Prijava je spremljena, ali fotografije nisu: ${err.message}`, 'error')
+        }
+      }
+      toast('Prijava je poslana! Obavijestit ćemo vas o svakoj promjeni statusa.')
+      navigate(`/prijave/${id}`)
+    } catch (err) {
+      if (err instanceof ApiError && err.details) setErrors(err.details)
+      setFormError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="container section">
+      <header className="page-head">
+        <h1>Prijavi komunalni problem</h1>
+        <p className="muted">Tri koraka: lokacija, opis i fotografije. Polja označena * su obavezna.</p>
+      </header>
+
+      <form className="report-form" onSubmit={submit} noValidate>
+        <section className="card pad">
+          <h2><span className="step-n sm">1</span> Gdje je problem? <span className="req">*</span></h2>
+          <div className="loc-tools">
+            <div className="inline-search" role="search">
+              <label htmlFor="addr-q" className="sr-only">Pretraži adresu</label>
+              <input id="addr-q" type="search" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && doSearch(e)} placeholder="Upišite adresu, npr. Ilica 10" />
+              <button type="button" className="btn btn-outline" onClick={doSearch}>Traži</button>
+            </div>
+            <button type="button" className="btn btn-ghost" onClick={useMyLocation}>🎯 Moja lokacija</button>
+          </div>
+          {searchResults?.loading && <p className="muted small">Tražim adresu…</p>}
+          {searchResults?.error && <div className="alert alert-warn">{searchResults.error.message}</div>}
+          {searchResults?.items && (
+            searchResults.items.length === 0 ? <p className="muted small">Adresa nije pronađena. Označite mjesto izravno na karti.</p> : (
+              <ul className="search-results">
+                {searchResults.items.map((r) => (
+                  <li key={`${r.lat}${r.lng}`}><button type="button" className="link-btn" onClick={() => { setPosition({ lat: r.lat, lng: r.lng }); setSearchResults(null) }}>📍 {r.label}</button></li>
+                ))}
+              </ul>
+            )
+          )}
+
+          <p className="muted small">Kliknite na kartu ili povucite oznaku na točno mjesto problema.</p>
+          <LocationPicker value={position} onChange={setPosition} nearby={nearby} />
+          {errors.location && !position && <p className="field-error location-error" role="alert">{errors.location}</p>}
+
+          {position && (
+            <div className="geo-result">
+              {geo.loading && <p className="muted">🔎 Tražim adresu na OpenStreetMapu…</p>}
+              {geo.error && (
+                <div className="alert alert-warn" role="alert">
+                  <strong>Adresu nije moguće automatski odrediti.</strong> {geo.error.message} Upišite je ručno – lokacija na karti je spremljena.
+                </div>
+              )}
+              <Field label="Adresa" name="address" error={errors.address} hint={geo.result ? `Izvor: OpenStreetMap Nominatim · ${geo.result.cached ? 'iz predmemorije, dohvaćeno' : 'dohvaćeno'} ${formatDateTime(geo.result.fetchedAt)}` : 'Možete je i ručno ispraviti.'}>
+                <input id="address" value={address} maxLength={255} onChange={(e) => { setAddress(e.target.value); setAddressSource('manual') }} placeholder="Ulica i kućni broj, grad" />
+              </Field>
+              <p className="muted small">Koordinate: {position.lat.toFixed(5)}, {position.lng.toFixed(5)}</p>
+            </div>
+          )}
+
+          {nearby.length > 0 && (
+            <div className="duplicates" role="region" aria-label="Mogući duplikati">
+              <h3>⚠️ U blizini već postoje otvorene prijave</h3>
+              <p className="muted small">Ako je riječ o istom problemu, podržite postojeću prijavu umjesto nove – tako se brže rješava.</p>
+              <ul>
+                {nearby.map((n) => (
+                  <li key={n.id}>
+                    <span>{n.category.icon} <Link to={`/prijave/${n.id}`} target="_blank">{n.title}</Link>
+                      <small className="muted"> · {n.distance} m · {STATUS[n.status].label} · {timeAgo(n.createdAt)} · 👍 {n.votesCount}</small>
+                    </span>
+                    <button type="button" className="btn btn-sm btn-outline" disabled={voted[n.id]} onClick={() => vote(n.id)}>
+                      {voted[n.id] ? '✓ Podržano' : '👍 I mene muči'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+
+        <section className="card pad">
+          <h2><span className="step-n sm">2</span> Što je problem?</h2>
+          <Field label="Kategorija" name="categoryId" error={errors.categoryId} required>
+            <div className="cat-grid" role="radiogroup" aria-label="Kategorija">
+              {categories.data?.map((c) => (
+                <label key={c.id} className={`cat-option ${String(form.categoryId) === String(c.id) ? 'selected' : ''}`} style={{ '--c': c.color }}>
+                  <input type="radio" name="categoryId" value={c.id} checked={String(form.categoryId) === String(c.id)} onChange={set('categoryId')} />
+                  <span className="cat-icon" aria-hidden="true">{c.icon}</span>
+                  <span>{c.name}</span>
+                </label>
+              ))}
+            </div>
+          </Field>
+          <Field label="Naslov" name="title" error={errors.title} hint="Kratko i jasno, npr. „Rupa na kolniku ispred škole”" required>
+            <input id="title" value={form.title} onChange={set('title')} maxLength={150} aria-invalid={!!errors.title} />
+          </Field>
+          <Field label="Opis" name="description" error={errors.description} hint={`${form.description.length}/2000 – koliko je velik problem, otkad postoji, je li opasan`} required>
+            <textarea id="description" rows={5} value={form.description} onChange={set('description')} maxLength={2000} aria-invalid={!!errors.description} />
+          </Field>
+          <label className="check">
+            <input type="checkbox" checked={form.isAnonymous} onChange={set('isAnonymous')} />
+            Prijavi anonimno <small className="muted">(vaše ime neće biti javno prikazano; službe ga i dalje vide)</small>
+          </label>
+        </section>
+
+        <section className="card pad">
+          <h2><span className="step-n sm">3</span> Fotografije <small className="muted">(neobavezno, do {MAX_FILES})</small></h2>
+          <div
+            className="dropzone"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files) }}
+            onClick={() => fileInput.current?.click()}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && fileInput.current?.click()}
+          >
+            📷 Povucite fotografije ovdje ili kliknite za odabir
+            <small className="muted">JPG, PNG ili WebP, najviše 5 MB po fotografiji</small>
+            <input ref={fileInput} type="file" accept={TYPES.join(',')} multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
+          </div>
+          {errors.images && <p className="field-error" role="alert">{errors.images}</p>}
+          {files.length > 0 && (
+            <div className="thumbs">
+              {files.map((f, i) => (
+                <div key={f.preview} className="thumb">
+                  <img src={f.preview} alt={`Odabrana fotografija ${i + 1}`} />
+                  <button type="button" aria-label="Ukloni fotografiju" onClick={() => setFiles((list) => list.filter((_, j) => j !== i))}>×</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <FormError error={formError} />
+        <div className="form-actions">
+          <Link to="/prijave" className="btn btn-ghost">Odustani</Link>
+          <button className="btn btn-primary btn-lg" disabled={busy}>{busy ? 'Šaljem…' : 'Pošalji prijavu'}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
