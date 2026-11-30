@@ -1,25 +1,73 @@
-import { useEffect, useMemo } from 'react'
-import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents, Circle } from 'react-leaflet'
+import { useEffect, useMemo, useState } from 'react'
+import { MapContainer, Marker, Popup, useMap, useMapEvents, Circle } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { Link } from 'react-router-dom'
-import { MAP_CENTER, STATUS } from '../utils/format'
+import { MAP_CENTER, reportNo, STATUS } from '../utils/format'
+import { categoryIconName, iconSvgString } from './Icon'
+import { MiniStamps } from './Stamps'
 
-const TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> suradnici'
+// Rezervna rasterska podloga ako vektorski stil (OpenFreeMap) nije dostupan.
+const FALLBACK_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+const FALLBACK_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> suradnici'
+
+/** Prati data-theme na <html> (mijenja ga prekidač teme u zaglavlju). */
+function useThemeName() {
+  const read = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+  const [theme, setTheme] = useState(read)
+  useEffect(() => {
+    const obs = new MutationObserver(() => setTheme(read()))
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => obs.disconnect()
+  }, [])
+  return theme
+}
+
+/** Podloga u bojama KvartFixa; MapLibre se učitava lijeno, tek uz prvu kartu. */
+function Tiles() {
+  const map = useMap()
+  const theme = useThemeName()
+  useEffect(() => {
+    let layer = null
+    let cancelled = false
+    import('./basemap')
+      .then(({ createBasemap }) => createBasemap(theme))
+      .catch(() => L.tileLayer(FALLBACK_URL, { attribution: FALLBACK_ATTRIBUTION, className: 'kf-fallback-tiles' }))
+      .then((l) => {
+        if (cancelled) return
+        layer = l
+        layer.addTo(map)
+      })
+    return () => {
+      cancelled = true
+      if (layer) map.removeLayer(layer)
+    }
+  }, [map, theme])
+
+  // Kontejner karte može promijeniti veličinu nakon montiranja (raspored se slegne);
+  // Leaflet to sam ne primijeti, pa vektorska podloga ostane uska.
+  useEffect(() => {
+    const ro = new ResizeObserver(() => map.invalidateSize({ pan: false }))
+    ro.observe(map.getContainer())
+    return () => ro.disconnect()
+  }, [map])
+  return null
+}
 
 const iconCache = new Map()
-/** Oznaka na karti: boja kategorije + ikona, obrub prema statusu. */
-export function reportIcon(category, status, big = false) {
-  const key = `${category?.color}|${category?.icon}|${status}|${big}`
+/** Oznaka na karti: crtež kategorije u boji kategorije, prsten u boji statusa, „igla” prema točki. */
+export function reportIcon(category, status, big = false, hot = false) {
+  const glyph = categoryIconName(category)
+  const key = `${category?.color}|${glyph}|${status}|${big}|${hot}`
   if (!iconCache.has(key)) {
     const size = big ? 44 : 34
+    const h = size + 8
     iconCache.set(key, L.divIcon({
-      className: 'map-pin-wrap',
-      html: `<div class="map-pin ${status === 'rijesena' ? 'resolved' : ''}" style="--c:${category?.color ?? '#3b82f6'};--s:${STATUS[status]?.color ?? '#3b82f6'};width:${size}px;height:${size}px"><span>${category?.icon ?? '📍'}</span></div>`,
-      iconSize: [size, size],
-      iconAnchor: [size / 2, size],
-      popupAnchor: [0, -size],
+      className: `map-pin-wrap${hot ? ' is-hot' : ''}`,
+      html: `<div class="map-pin ${status === 'rijesena' || status === 'odbijena' ? 'resolved' : ''}" style="--c:${category?.color ?? 'var(--ink)'};--s:${STATUS[status]?.color ?? 'var(--ink)'}">${iconSvgString(glyph)}</div>`,
+      iconSize: [size, h],
+      iconAnchor: [size / 2, h],
+      popupAnchor: [0, -h],
     }))
   }
   return iconCache.get(key)
@@ -27,36 +75,38 @@ export function reportIcon(category, status, big = false) {
 
 const pickIcon = L.divIcon({
   className: 'map-pin-wrap',
-  html: '<div class="map-pin pick" style="width:44px;height:44px"><span>📍</span></div>',
-  iconSize: [44, 44],
-  iconAnchor: [22, 44],
+  html: `<div class="map-pin pick">${iconSvgString('pin')}</div>`,
+  iconSize: [44, 52],
+  iconAnchor: [22, 52],
 })
 
 function FitBounds({ points }) {
   const map = useMap()
   useEffect(() => {
     if (points.length > 1) {
-      map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [40, 40], maxZoom: 15 })
+      map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [40, 40], maxZoom: 15, animate: false })
     }
   }, [points, map])
   return null
 }
 
 /** Karta s više prijava (popis, početna, karta grada). */
-export function ReportsMap({ points, height = 480, fit = true }) {
+export function ReportsMap({ points, height = 480, fit = true, hotId = null }) {
   const memoPoints = useMemo(() => points ?? [], [points])
   return (
-    <div className="map-frame" style={{ height }}>
+    <div className={`map-frame ${hotId ? 'maps-dim' : ''}`} style={{ height }}>
       <MapContainer center={MAP_CENTER} zoom={13} scrollWheelZoom style={{ height: '100%' }}>
-        <TileLayer url={TILE_URL} attribution={ATTRIBUTION} />
+        <Tiles />
         {fit && <FitBounds points={memoPoints} />}
         {memoPoints.map((p) => (
-          <Marker key={p.id} position={[p.lat, p.lng]} icon={reportIcon(p.category, p.status)}>
+          <Marker key={p.id} position={[p.lat, p.lng]} icon={reportIcon(p.category, p.status, false, p.id === hotId)}>
             <Popup>
               <div className="popup">
-                <strong>{p.category.icon} {p.title}</strong>
-                <div><span className="badge" style={{ '--c': STATUS[p.status]?.color }}>{STATUS[p.status]?.label}</span> 👍 {p.votesCount}</div>
-                <Link to={`/prijave/${p.id}`}>Otvori prijavu →</Link>
+                <strong>{p.title}</strong>
+                <span className="muted small">Prijava {reportNo(p.id)} · {p.category.name}</span>
+                <span className="row-wrap"><MiniStamps status={p.status} /> <span className="badge" style={{ '--c': STATUS[p.status]?.color }}>{STATUS[p.status]?.label}</span></span>
+                <span className="muted small">{p.votesCount} {p.votesCount === 1 ? 'građanin' : 'građana'} „I mene muči”</span>
+                <Link to={`/prijave/${p.id}`} className="go">Otvori prijavu</Link>
               </div>
             </Popup>
           </Marker>
@@ -71,7 +121,7 @@ export function SingleMap({ lat, lng, category, status, height = 260 }) {
   return (
     <div className="map-frame" style={{ height }}>
       <MapContainer center={[lat, lng]} zoom={16} scrollWheelZoom={false} style={{ height: '100%' }}>
-        <TileLayer url={TILE_URL} attribution={ATTRIBUTION} />
+        <Tiles />
         <Marker position={[lat, lng]} icon={reportIcon(category, status, true)} />
       </MapContainer>
     </div>
@@ -96,7 +146,7 @@ export function LocationPicker({ value, onChange, nearby = [], height = 380 }) {
   return (
     <div className="map-frame picker" style={{ height }}>
       <MapContainer center={value ? [value.lat, value.lng] : MAP_CENTER} zoom={value ? 16 : 13} scrollWheelZoom style={{ height: '100%' }}>
-        <TileLayer url={TILE_URL} attribution={ATTRIBUTION} />
+        <Tiles />
         <ClickHandler onPick={onChange} />
         <Recenter position={value} />
         {nearby.map((p) => (
@@ -106,7 +156,7 @@ export function LocationPicker({ value, onChange, nearby = [], height = 380 }) {
         ))}
         {value && (
           <>
-            <Circle center={[value.lat, value.lng]} radius={150} pathOptions={{ color: '#0f766e', weight: 1, fillOpacity: 0.06 }} />
+            <Circle center={[value.lat, value.lng]} radius={150} pathOptions={{ color: '#1f6b46', weight: 1.5, dashArray: '4 5', fillOpacity: 0.05 }} />
             <Marker
               position={[value.lat, value.lng]}
               icon={pickIcon}

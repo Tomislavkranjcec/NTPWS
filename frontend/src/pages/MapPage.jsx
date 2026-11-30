@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { qs } from '../api/client'
 import { useApi } from '../api/useApi'
+import Icon, { categoryIconName } from '../components/Icon'
 import { ReportsMap } from '../components/Maps'
 import { ErrorState, Spinner } from '../components/ui'
 import { STATUS } from '../utils/format'
@@ -27,7 +28,7 @@ export default function MapPage() {
           <button className={`legend-item ${!category ? 'active' : ''}`} onClick={() => setCategory('')}>Sve kategorije</button>
           {categories.data?.map((c) => (
             <button key={c.id} className={`legend-item ${category === c.slug ? 'active' : ''}`} onClick={() => setCategory(c.slug)} style={{ '--c': c.color }}>
-              <span className="legend-dot">{c.icon}</span> {c.name} <span className="muted">{c.openCount}</span>
+              <span className="legend-dot"><Icon name={categoryIconName(c)} size={22} /></span> {c.name} <span className="muted">{c.openCount}</span>
             </button>
           ))}
         </div>
