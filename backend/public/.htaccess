@@ -1,0 +1,16 @@
+# Apache (XAMPP): DocumentRoot treba pokazivati na backend/public
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # postojeće statičke datoteke (dist/) poslužuju se izravno
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+    # sve ostalo ide na front controller
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
