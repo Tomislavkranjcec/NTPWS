@@ -1,12 +1,15 @@
-import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import { useApi } from '../api/useApi'
+import Icon from '../components/Icon'
 import { SingleMap } from '../components/Maps'
-import { CategoryChip, ConfirmDialog, ErrorState, Field, PriorityBadge, Spinner, StatusBadge } from '../components/ui'
+import Receipt from '../components/Receipt'
+import { Stamp } from '../components/Stamps'
+import { ConfirmDialog, ErrorState, Field, Spinner, StatusBadge } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { formatDateTime, PRIORITY, STATUS, timeAgo } from '../utils/format'
+import { formatDateTime, PRIORITY, reportNo, STATUS, stampDate, timeAgo } from '../utils/format'
 
 export default function ReportDetail() {
   const { id } = useParams()
@@ -18,9 +21,37 @@ export default function ReportDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
+  // žig se utiskuje samo kad se nešto upravo dogodilo: nova prijava ili promjena statusa
+  const justFiled = !!useLocation().state?.justFiled
+  const [statusChanged, setStatusChanged] = useState(false)
 
-  if (loading && !r) return <Spinner />
-  if (error) return <div className="container section"><ErrorState error={error} onRetry={error.status !== 404 ? reload : undefined} /><p className="center"><Link to="/prijave">← Sve prijave</Link></p></div>
+  if (loading && !r) {
+    return (
+      <div className="container section">
+        <nav className="breadcrumbs" aria-label="Putanja"><Link to="/prijave">Prijave</Link> <Icon name="chevronRight" size={16} /> <span aria-current="page">{reportNo(id)}</span></nav>
+        <div className="detail-grid">
+          <div className="detail-main">
+            <article className="receipt detail-receipt receipt-loading" aria-busy="true">
+              <div className="receipt-stub">
+                <div>
+                  <div className="label">Prijava br.</div>
+                  <div className="receipt-no">{reportNo(id)}</div>
+                </div>
+              </div>
+              <div className="receipt-body" role="status">
+                <span className="sr-only">Učitavanje prijave…</span>
+                <span className="ph-line ph-title" aria-hidden="true" />
+                <span className="ph-line ph-short" aria-hidden="true" />
+                <span className="ph-line" aria-hidden="true" />
+                <span className="ph-line ph-mid" aria-hidden="true" />
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  if (error) return <div className="container section"><ErrorState error={error} onRetry={error.status !== 404 ? reload : undefined} /><p className="center"><Link to="/prijave" className="go"><Icon name="arrowLeft" size={18} /> Sve prijave</Link></p></div>
 
   const staff = can('reports.manage')
   const requireLogin = () => {
@@ -72,29 +103,22 @@ export default function ReportDetail() {
 
   return (
     <div className="container section">
-      <nav className="breadcrumbs" aria-label="Putanja"><Link to="/prijave">Prijave</Link> › #{r.id}</nav>
+      <nav className="breadcrumbs" aria-label="Putanja"><Link to="/prijave">Prijave</Link> <Icon name="chevronRight" size={16} /> <span aria-current="page">{reportNo(r.id)}</span></nav>
 
       <div className="detail-grid">
         <div className="detail-main">
-          <header className="detail-head">
-            <div className="row-wrap">
-              <StatusBadge status={r.status} />
-              <CategoryChip category={r.category} />
-              {(staff || r.priority !== 'srednja') && <PriorityBadge priority={r.priority} />}
-              {r.duplicateOf && <Link className="chip chip-plain" to={`/prijave/${r.duplicateOf}`}>Duplikat prijave #{r.duplicateOf}</Link>}
-            </div>
+          <Receipt report={r} headingLevel={1} className="detail-receipt" showPriority={staff || r.priority !== 'srednja'} animateLatest={justFiled || statusChanged}>
+            <p className="byline">
+              <span><StatusBadge status={r.status} /></span>
+              <span>prijavio/la {r.author ? r.author.name : 'anonimni građanin'} · {timeAgo(r.createdAt)}</span>
+              {r.duplicateOf && <Link to={`/prijave/${r.duplicateOf}`}>Duplikat prijave {reportNo(r.duplicateOf)}</Link>}
+            </p>
             {editing ? (
               <EditForm report={r} onDone={(updated) => { setEditing(false); if (updated) { setData((d) => ({ ...d, ...updated })); toast('Prijava je ažurirana.') } }} />
             ) : (
-              <>
-                <h1>{r.title}</h1>
-                <p className="muted">
-                  📍 {r.location.address ?? 'Adresa nije navedena'} · prijavio/la {r.author ? r.author.name : 'anonimni građanin'} · {timeAgo(r.createdAt)}
-                </p>
-                <p className="description">{r.description}</p>
-              </>
+              <p className="description">{r.description}</p>
             )}
-          </header>
+          </Receipt>
 
           {(before.length > 0 || after.length > 0) && (
             <section className="gallery-section">
@@ -118,11 +142,11 @@ export default function ReportDetail() {
           <section className="card pad">
             <h2>Tijek rješavanja</h2>
             <ol className="timeline">
-              {r.history.map((h) => (
-                <li key={h.id} style={{ '--c': STATUS[h.newStatus]?.color }}>
-                  <div className="tl-dot" aria-hidden="true">{STATUS[h.newStatus]?.icon}</div>
+              {r.history.map((h, i) => (
+                <li key={h.id}>
+                  <Stamp status={h.newStatus} date={stampDate(h.createdAt)} size="sm" tilt={[-6, 4, -3, 5, -4][i % 5]} />
                   <div>
-                    <strong>{h.newStatusLabel}</strong> <small className="muted">· {formatDateTime(h.createdAt)}</small>
+                    <strong>{h.newStatusLabel}</strong> <span className="when">· {formatDateTime(h.createdAt)}</span>
                     {h.note && <p>{h.note}</p>}
                     {h.changedBy && <small className="muted">— {h.changedBy}</small>}
                   </div>
@@ -135,19 +159,21 @@ export default function ReportDetail() {
         </div>
 
         <aside className="detail-side">
+          {staff && <StaffPanel report={r} onChange={(changedStatus) => { if (changedStatus) setStatusChanged(true); reload(); comments.reload() }} />}
           <div className="card pad side-actions">
-            <button className={`btn btn-lg ${r.hasVoted ? 'btn-primary' : 'btn-outline'}`} onClick={toggleVote} disabled={r.isOwner || !['nova', 'potvrdena', 'u_tijeku'].includes(r.status)} title={r.isOwner ? 'Ne možete glasati za vlastitu prijavu' : ''}>
-              👍 I mene muči <strong>{r.votesCount}</strong>
+            <button className={`btn btn-lg ${r.hasVoted ? 'btn-primary' : 'btn-outline'}`} onClick={toggleVote} aria-pressed={!!r.hasVoted} disabled={r.isOwner || !['nova', 'potvrdena', 'u_tijeku'].includes(r.status)} title={r.isOwner ? 'Ne možete glasati za vlastitu prijavu' : ''}>
+              <span className="row-wrap"><Icon name="metoo" /> I mene muči</span> <Count value={r.votesCount} />
             </button>
-            <button className="btn btn-ghost" onClick={toggleFollow}>{r.isFollowing ? '🔕 Prestani pratiti' : '🔔 Prati prijavu'}</button>
-            <small className="muted center">{r.followersCount} {r.followersCount === 1 ? 'osoba prati' : 'osoba prati'} ovu prijavu</small>
-            <button className="btn btn-ghost btn-sm" onClick={() => { navigator.clipboard?.writeText(shareUrl); toast('Poveznica je kopirana.', 'info') }}>🔗 Kopiraj poveznicu</button>
-            {r.canEdit && !editing && <button className="btn btn-outline btn-sm" onClick={() => setEditing(true)}>✏️ Uredi prijavu</button>}
-            {r.canDelete && <button className="btn btn-danger btn-sm" onClick={() => setConfirmDelete(true)}>🗑️ Obriši prijavu</button>}
+            <button className="btn btn-ghost" onClick={toggleFollow} aria-pressed={!!r.isFollowing}><Icon name={r.isFollowing ? 'bellOff' : 'bell'} /> {r.isFollowing ? 'Prestani pratiti' : 'Prati prijavu'}</button>
+            <small className="muted">{r.followersCount} {r.followersCount === 1 ? 'osoba prati' : 'osoba prati'} ovu prijavu</small>
+            <hr className="divider" />
+            <button className="btn btn-ghost btn-sm" onClick={() => { navigator.clipboard?.writeText(shareUrl); toast('Poveznica je kopirana.', 'info') }}><Icon name="link" size={18} /> Kopiraj poveznicu</button>
+            {r.canEdit && !editing && <button className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}><Icon name="edit" size={18} /> Uredi prijavu</button>}
+            {r.canDelete && <button className="btn btn-danger btn-sm" onClick={() => setConfirmDelete(true)}><Icon name="trash" size={18} /> Obriši prijavu</button>}
           </div>
 
           <SingleMap lat={r.location.lat} lng={r.location.lng} category={r.category} status={r.status} />
-          <a className="small" href={`https://www.openstreetmap.org/?mlat=${r.location.lat}&mlon=${r.location.lng}#map=18/${r.location.lat}/${r.location.lng}`} target="_blank" rel="noreferrer">Otvori u OpenStreetMapu ↗</a>
+          <a className="small" href={`https://www.openstreetmap.org/?mlat=${r.location.lat}&mlon=${r.location.lng}#map=18/${r.location.lat}/${r.location.lng}`} target="_blank" rel="noreferrer" className="go">Otvori u OpenStreetMapu <Icon name="external" size={16} /></a>
 
           <dl className="card pad facts">
             <dt>Nadležna služba</dt><dd>{r.category.department || '—'}</dd>
@@ -156,7 +182,6 @@ export default function ReportDetail() {
             {staff && <><dt>Dodijeljeno</dt><dd>{r.assignedTo?.name ?? 'nije dodijeljeno'}</dd></>}
           </dl>
 
-          {staff && <StaffPanel report={r} onChange={() => { reload(); comments.reload() }} />}
         </aside>
       </div>
 
@@ -164,6 +189,24 @@ export default function ReportDetail() {
         Prijava „{r.title}”, njezine fotografije, komentari i povijest bit će trajno obrisani.
       </ConfirmDialog>
     </div>
+  )
+}
+
+/** Brojka koja se pri promjeni „okrene” za jedno mjesto (gore pri porastu, dolje pri padu); pri učitavanju miruje. */
+function Count({ value }) {
+  const prev = useRef(value)
+  const [roll, setRoll] = useState(null) // { key, dir } – postoji tek nakon prve promjene
+  // smjer se određuje u efektu (ne u renderu – StrictMode renderira dvaput),
+  // a layout efekt radi prije iscrtavanja pa nova brojka ne bljesne pa skoči
+  useLayoutEffect(() => {
+    if (value === prev.current) return
+    setRoll({ key: value, dir: value > prev.current ? 'up' : 'down' })
+    prev.current = value
+  }, [value])
+  return (
+    <span className="count" aria-live="polite">
+      <span key={roll?.key ?? 'init'} className={roll ? `count-roll count-${roll.dir}` : undefined}>{value}</span>
+    </span>
   )
 }
 
@@ -249,7 +292,7 @@ function Comments({ reportId, comments, staff, onRequireLogin }) {
           <li key={c.id} className={`${c.isOfficial ? 'official' : ''} ${c.isHidden ? 'hidden-comment' : ''}`}>
             <div className="comment-head">
               <strong>{c.author.name}</strong>
-              {c.isOfficial && <span className="badge" style={{ '--c': '#0f766e' }}>Službeni odgovor</span>}
+              {c.isOfficial && <span className="official-mark"><Icon name="check" size={14} /> Službeni odgovor</span>}
               {c.author.isStaff && !c.isOfficial && <span className="chip chip-plain">Referent</span>}
               {c.isHidden && <span className="chip chip-plain">Skriveno</span>}
               <small className="muted">{timeAgo(c.createdAt)}</small>
@@ -298,7 +341,7 @@ function StaffPanel({ report, onChange }) {
       setStatus('')
       setNote('')
       setDuplicateOf('')
-      onChange()
+      onChange(Boolean(body.status))
     } catch (err) {
       setErrors(err instanceof ApiError ? { ...err.details, _: Object.keys(err.details).length ? null : err.message } : { _: err.message })
     } finally {
@@ -324,11 +367,11 @@ function StaffPanel({ report, onChange }) {
 
   return (
     <div className="card pad staff-panel">
-      <h3>🛠️ Obrada prijave</h3>
+      <h3><Icon name="wrench" /> Obrada prijave</h3>
       <Field label="Promijeni status" name="st" error={errors.status}>
         <select id="st" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">— odaberite —</option>
-          {report.allowedTransitions.map((s) => <option key={s} value={s}>{STATUS[s].icon} {STATUS[s].label}</option>)}
+          {report.allowedTransitions.map((s) => <option key={s} value={s}>{STATUS[s].label}</option>)}
         </select>
       </Field>
       <Field label="Napomena za građane" name="note" error={errors.note} hint={status === 'odbijena' ? 'Obavezno navedite razlog odbijanja.' : 'Vidljivo u tijeku rješavanja.'}>
@@ -359,7 +402,7 @@ function StaffPanel({ report, onChange }) {
       )}
 
       <label className="btn btn-outline btn-sm file-btn">
-        📷 Dodaj fotografiju rješenja
+        <Icon name="camera" size={18} /> Dodaj fotografiju rješenja
         <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={upload} />
       </label>
       {errors._ && <div className="alert alert-error">{errors._}</div>}

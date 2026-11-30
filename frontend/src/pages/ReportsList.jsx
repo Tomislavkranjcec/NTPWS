@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { qs } from '../api/client'
 import { useApi } from '../api/useApi'
-import { ReportCard } from '../components/Cards'
+import { ReportRows } from '../components/Cards'
+import Icon from '../components/Icon'
 import { ReportsMap } from '../components/Maps'
 import { EmptyState, ErrorState, Pagination, Spinner } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
@@ -38,14 +39,14 @@ export default function ReportsList() {
           <h1>Prijave problema</h1>
           <p className="muted">Pregledaj što su građani prijavili i kako se problemi rješavaju.</p>
         </div>
-        <Link to="/prijave/nova" className="btn btn-primary">+ Nova prijava</Link>
+        <Link to="/prijave/nova" className="btn btn-primary"><Icon name="plus" size={18} /> Nova prijava</Link>
       </header>
 
       <div className="filters card">
         <form className="filter-search" role="search" onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() }) }}>
           <label htmlFor="rq" className="sr-only">Pretraži prijave</label>
           <input id="rq" type="search" placeholder="Pretraži naslov, opis ili adresu…" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} />
-          <button className="btn btn-primary">Traži</button>
+          <button className="btn btn-primary"><Icon name="search" size={18} /> Traži</button>
         </form>
         <div className="filter-row">
           <label>Status
@@ -58,7 +59,7 @@ export default function ReportsList() {
           <label>Kategorija
             <select value={filters.kategorija} onChange={(e) => update({ kategorija: e.target.value })}>
               <option value="">Sve</option>
-              {categories.data?.map((c) => <option key={c.id} value={c.slug}>{c.icon} {c.name}</option>)}
+              {categories.data?.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
             </select>
           </label>
           {view === 'popis' && (
@@ -77,8 +78,8 @@ export default function ReportsList() {
             </label>
           )}
           <div className="segmented" role="tablist" aria-label="Prikaz">
-            <button role="tab" aria-selected={view === 'popis'} className={view === 'popis' ? 'active' : ''} onClick={() => update({ prikaz: '' })}>☰ Popis</button>
-            <button role="tab" aria-selected={view === 'karta'} className={view === 'karta' ? 'active' : ''} onClick={() => update({ prikaz: 'karta' })}>🗺️ Karta</button>
+            <button role="tab" aria-selected={view === 'popis'} className={view === 'popis' ? 'active' : ''} onClick={() => update({ prikaz: '' })}><Icon name="list" size={18} /> Popis</button>
+            <button role="tab" aria-selected={view === 'karta'} className={view === 'karta' ? 'active' : ''} onClick={() => update({ prikaz: 'karta' })}><Icon name="map" size={18} /> Karta</button>
           </div>
         </div>
       </div>
@@ -94,13 +95,13 @@ export default function ReportsList() {
       )}
 
       {view === 'popis' && list.data && (list.data.length === 0 ? (
-        <EmptyState icon="🔍" title="Nema prijava za odabrane filtre" action={active && <button className="btn btn-outline" onClick={() => setParams({})}>Očisti filtre</button>}>
+        <EmptyState icon="search" title="Nema prijava za odabrane filtre" action={active && <button className="btn btn-outline" onClick={() => setParams({})}>Očisti filtre</button>}>
           {filters.q ? <>Pojam „{filters.q}” nije pronađen. Pokušajte s drugim pojmom.</> : 'Promijenite filtre ili prijavite novi problem.'}
         </EmptyState>
       ) : (
         <>
-          <p className="muted small">Pronađeno {list.meta.total} prijava.</p>
-          <div className="grid grid-3">{list.data.map((r) => <ReportCard key={r.id} report={r} />)}</div>
+          <div className="section-head"><h2 className="sr-only">Rezultati</h2><p className="meta">Pronađeno <b className="num">{list.meta.total}</b> prijava</p></div>
+          <ReportRows reports={list.data} />
           <Pagination meta={list.meta} onPage={(p) => update({ page: String(p) })} />
         </>
       ))}

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { useApi } from '../api/useApi'
-import { ReportCard } from '../components/Cards'
+import { ReportRows } from '../components/Cards'
 import { EmptyState, Field, FormError, Pagination, Spinner } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -12,7 +12,7 @@ export default function Profile() {
   const { user } = useAuth()
   const [tab, setTab] = useState('prijave')
   const badge = badgeFor(user.points)
-  const next = [10, 40, 100, 200].find((p) => p > user.points)
+  const next = badge.next
 
   return (
     <div className="container section">
@@ -23,7 +23,6 @@ export default function Profile() {
           <p className="muted">{user.email} · {ROLE_LABELS[user.role]} · {user.neighborhood ?? 'kvart nije naveden'} · član od {formatDate(user.createdAt)}</p>
         </div>
         <div className="badge-box" title={next ? `Još ${next - user.points} bodova do sljedeće značke` : 'Najviša značka!'}>
-          <span className="badge-icon">{badge.icon}</span>
           <strong>{badge.name}</strong>
           <small className="muted">{user.points} bodova</small>
           {next && <div className="progress"><div style={{ width: `${(user.points / next) * 100}%` }} /></div>}
@@ -48,14 +47,14 @@ function MyReports() {
   const [page, setPage] = useState(1)
   const { data, meta, loading } = useApi(`/prijave?moje=1&perPage=9&page=${page}`)
   if (loading) return <Spinner />
-  if (!data?.length) return <EmptyState icon="📭" title="Još niste ništa prijavili" action={<Link to="/prijave/nova" className="btn btn-primary">Prijavi prvi problem</Link>} />
-  return <><div className="grid grid-3">{data.map((r) => <ReportCard key={r.id} report={r} />)}</div><Pagination meta={meta} onPage={setPage} /></>
+  if (!data?.length) return <EmptyState icon="inbox" title="Još niste ništa prijavili" action={<Link to="/prijave/nova" className="btn btn-primary">Prijavi prvi problem</Link>} />
+  return <><ReportRows reports={data} /><Pagination meta={meta} onPage={setPage} /></>
 }
 
 function MyNotifications() {
   const { data, loading } = useApi('/notifikacije')
   if (loading) return <Spinner />
-  if (!data?.length) return <EmptyState icon="🔔" title="Nema obavijesti">Obavijesti stižu kad se promijeni status prijave koju pratite.</EmptyState>
+  if (!data?.length) return <EmptyState icon="bell" title="Nema obavijesti">Obavijesti stižu kad se promijeni status prijave koju pratite.</EmptyState>
   return (
     <ul className="card notif-list">
       {data.map((n) => (
