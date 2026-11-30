@@ -135,7 +135,10 @@ final class NewsController
         if (isset($fields['title']) && $fields['title'] !== $row['title']) {
             $fields['slug'] = $this->news->uniqueSlug($fields['title'], (int) $row['id']);
         }
-        if (isset($fields['status']) && $fields['status'] === 'published' && $row['published_at'] === null && !array_key_exists('published_at', $fields)) {
+        // objavljena vijest uvijek mora imati datum objave (inače ne bi bila javno vidljiva)
+        $finalStatus = $fields['status'] ?? $row['status'];
+        $finalPublishedAt = array_key_exists('published_at', $fields) ? $fields['published_at'] : $row['published_at'];
+        if ($finalStatus === 'published' && $finalPublishedAt === null) {
             $fields['published_at'] = date('Y-m-d H:i:s');
         }
 
