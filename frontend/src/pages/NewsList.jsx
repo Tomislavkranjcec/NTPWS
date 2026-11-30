@@ -48,7 +48,7 @@ export default function NewsList() {
       {news.loading && <Spinner />}
       {news.error && <ErrorState error={news.error} onRetry={news.reload} />}
       {news.data && news.data.length === 0 && (
-        <EmptyState icon="🔍" title="Nema rezultata" action={(q || category) && <button className="btn btn-outline" onClick={() => setParams({})}>Očisti filtre</button>}>
+        <EmptyState icon="search" title="Nema rezultata" action={(q || category) && <button className="btn btn-outline" onClick={() => setParams({})}>Očisti filtre</button>}>
           {q ? <>Nema vijesti koje sadrže „{q}”.</> : 'U ovoj kategoriji još nema objavljenih vijesti.'}
         </EmptyState>
       )}

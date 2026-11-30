@@ -1,4 +1,5 @@
 import { useApi } from '../api/useApi'
+import Icon, { categoryIconName } from '../components/Icon'
 import { ErrorState, Spinner } from '../components/ui'
 import { formatDuration, STATUS } from '../utils/format'
 
@@ -62,7 +63,7 @@ export default function Stats() {
 
           <h2 className="mt">Po mjesecima</h2>
           {s.monthly.length ? <MonthlyChart data={s.monthly} /> : <p className="muted">Nema podataka.</p>}
-          <p className="small muted"><span className="dot" style={{ background: 'var(--primary)' }} /> prijavljeno &nbsp; <span className="dot" style={{ background: '#10b981' }} /> riješeno</p>
+          <p className="small muted"><span className="dot" style={{ background: 'var(--ink)' }} /> prijavljeno &nbsp; <span className="dot" style={{ background: 'var(--green)' }} /> riješeno</p>
         </section>
 
         <section className="card pad">
@@ -72,7 +73,7 @@ export default function Stats() {
             <tbody>
               {s.byCategory.map((c) => (
                 <tr key={c.id}>
-                  <td>{c.icon} {c.name}</td>
+                  <td><span style={{ '--c': c.color }} className="chip"><Icon name={categoryIconName(c)} size={18} /> {c.name}</span></td>
                   <td>
                     <div className="hbar"><div style={{ width: `${(c.total / maxCat) * 100}%`, background: c.color }} /><span>{c.total}</span></div>
                     <small className="muted">{c.open} otvoreno · {c.resolved} riješeno</small>
@@ -93,9 +94,9 @@ export default function Stats() {
           ) : <p className="muted">Nema podataka.</p>}
         </section>
         <section className="card pad">
-          <h2>🏆 Ljestvica građana</h2>
+          <h2>Ljestvica građana</h2>
           {leaders.data?.length ? (
-            <ol className="rank">{leaders.data.map((l) => <li key={l.id}><span>{l.badge.icon} {l.name} <small className="muted">· {l.badge.name}</small></span><strong>{l.points}</strong></li>)}</ol>
+            <ol className="rank">{leaders.data.map((l) => <li key={l.id}><span>{l.name} <small className="muted">· {l.badge.name}</small></span><strong>{l.points}</strong></li>)}</ol>
           ) : <p className="muted">Još nema bodova.</p>}
         </section>
       </div>

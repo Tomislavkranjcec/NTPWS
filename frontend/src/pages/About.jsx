@@ -17,13 +17,13 @@ export default function About() {
       </p>
 
       <h2>Korisničke uloge</h2>
-      <div className="grid grid-2">
-        <div className="card pad"><h3>👀 Posjetitelj</h3><p className="muted">Pregledava objavljene vijesti, prijave, kartu i statistiku.</p></div>
-        <div className="card pad"><h3>🙋 Registrirani korisnik</h3><p className="muted">Prijavljuje probleme, glasa „I mene muči”, komentira, prati prijave i upravlja profilom.</p></div>
-        <div className="card pad"><h3>🛠️ Komunalni referent</h3><p className="muted">Mijenja status i prioritet prijava, dodjeljuje ih, daje službene odgovore i dodaje fotografije rješenja.</p></div>
-        <div className="card pad"><h3>✍️ Urednik</h3><p className="muted">Izrađuje, uređuje i objavljuje vlastite vijesti i obavijesti.</p></div>
-        <div className="card pad"><h3>🔑 Administrator</h3><p className="muted">Upravlja svim vijestima, kategorijama, prijavama, korisnicima i ulogama te vidi zapisnik aktivnosti.</p></div>
-      </div>
+      <dl className="roles">
+        <div><dt>Posjetitelj</dt><dd>Pregledava objavljene vijesti, prijave, kartu i statistiku.</dd></div>
+        <div><dt>Registrirani korisnik</dt><dd>Prijavljuje probleme, glasa „I mene muči”, komentira, prati prijave i upravlja profilom.</dd></div>
+        <div><dt>Komunalni referent</dt><dd>Mijenja status i prioritet prijava, dodjeljuje ih, daje službene odgovore i dodaje fotografije rješenja.</dd></div>
+        <div><dt>Urednik</dt><dd>Izrađuje, uređuje i objavljuje vlastite vijesti i obavijesti.</dd></div>
+        <div><dt>Administrator</dt><dd>Upravlja svim vijestima, kategorijama, prijavama, korisnicima i ulogama te vidi zapisnik aktivnosti.</dd></div>
+      </dl>
 
       <h2>Zanimljive mogućnosti</h2>
       <ul>
@@ -42,7 +42,7 @@ export default function About() {
         <li>Backend: PHP 8.2 (vlastita MVC struktura bez frameworka), MySQL/MariaDB, PDO s pripremljenim upitima</li>
         <li>Frontend: React 19, React Router, Leaflet (karte), TipTap (uređivač teksta), Vite</li>
         <li>Vlastiti REST API (<code>/api/v1</code>) u JSON formatu, uz podršku za XML (<code>?format=xml</code>)</li>
-        <li>Vanjski servis: OpenStreetMap Nominatim – geokodiranje (koordinate ↔ adresa)</li>
+        <li>Vanjski servis: OpenStreetMap Nominatim – geokodiranje (koordinate u adresu i obrnuto)</li>
       </ul>
 
       <h2>API</h2>
