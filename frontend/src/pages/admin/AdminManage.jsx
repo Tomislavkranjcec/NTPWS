@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import Icon, { CATEGORY_GLYPHS, categoryIconName } from '../../components/Icon'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, qs } from '../../api/client'
 import { useApi } from '../../api/useApi'
 import { ConfirmDialog, EmptyState, ErrorState, Field, Pagination, PriorityBadge, Spinner, StatusBadge } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
-import { formatDateTime, PRIORITY, ROLE_LABELS, STATUS, timeAgo } from '../../utils/format'
+import { formatDateTime, PRIORITY, reportNo, ROLE_LABELS, STATUS, timeAgo } from '../../utils/format'
 
 function useQueryState() {
   const [params, setParams] = useSearchParams()
@@ -111,7 +112,7 @@ export function AdminNewsCategories() {
 export function AdminReportCategories() {
   const toast = useToast()
   const { data, loading, error, reload } = useApi('/kategorije-prijava?sve=1')
-  const empty = { name: '', description: '', color: '#3b82f6', icon: '📍', department: '', isActive: true }
+  const empty = { name: '', description: '', color: '#1f6b46', icon: 'dots', department: '', isActive: true }
   const [form, setForm] = useState(empty)
   const [editing, setEditing] = useState(null)
   const [errors, setErrors] = useState({})
@@ -159,7 +160,18 @@ export function AdminReportCategories() {
         <Field label="Naziv" name="rn" error={errors.name} required><input id="rn" value={form.name} maxLength={80} onChange={set('name')} /></Field>
         <Field label="Nadležna služba" name="rd" error={errors.department}><input id="rd" value={form.department} maxLength={120} onChange={set('department')} /></Field>
         <Field label="Opis" name="rds" error={errors.description}><input id="rds" value={form.description} maxLength={255} onChange={set('description')} /></Field>
-        <Field label="Ikona (emoji)" name="ri" error={errors.icon}><input id="ri" value={form.icon} maxLength={8} onChange={set('icon')} /></Field>
+        <div className={`field ${errors.icon ? 'has-error' : ''}`}>
+          <span className="field-label" id="ri-label">Ikona</span>
+          <div className="glyph-picker" role="radiogroup" aria-labelledby="ri-label" style={{ '--c': form.color }}>
+            {CATEGORY_GLYPHS.map(([k, label]) => (
+              <label key={k} className={`glyph-option ${form.icon === k ? 'selected' : ''}`} title={label}>
+                <input type="radio" name="ri" value={k} checked={form.icon === k} onChange={set('icon')} />
+                <Icon name={k} size={22} /><span className="sr-only">{label}</span>
+              </label>
+            ))}
+          </div>
+          {errors.icon && <small className="field-error" role="alert">{errors.icon}</small>}
+        </div>
         <Field label="Boja" name="rc" error={errors.color}><input id="rc" type="color" value={form.color} onChange={set('color')} /></Field>
         <div className="field">
           <label className="check"><input type="checkbox" checked={form.isActive} onChange={set('isActive')} /> Aktivna (vidljiva u obrascu)</label>
@@ -178,13 +190,13 @@ export function AdminReportCategories() {
             <tbody>
               {data.map((c) => (
                 <tr key={c.id} className={c.isActive ? '' : 'muted-row'}>
-                  <td><span className="cat-swatch" style={{ background: c.color }}>{c.icon}</span></td>
+                  <td><span className="cat-swatch" style={{ '--c': c.color }}><Icon name={categoryIconName(c)} size={18} /></span></td>
                   <td><strong>{c.name}</strong><small className="muted block">{c.description}</small></td>
                   <td>{c.department}</td>
                   <td>{c.reportsCount} ({c.openCount})</td>
                   <td>{c.isActive ? 'Aktivna' : 'Neaktivna'}</td>
                   <td className="actions">
-                    <button className="btn btn-sm btn-ghost" onClick={() => { setEditing(c.id); setForm({ name: c.name, description: c.description, color: c.color, icon: c.icon, department: c.department, isActive: c.isActive }) }}>Uredi</button>
+                    <button className="btn btn-sm btn-ghost" onClick={() => { setEditing(c.id); setForm({ name: c.name, description: c.description, color: c.color, icon: categoryIconName(c), department: c.department, isActive: c.isActive }) }}>Uredi</button>
                     <button className="btn btn-sm btn-outline" onClick={() => toggle(c)}>{c.isActive ? 'Deaktiviraj' : 'Aktiviraj'}</button>
                     <button className="btn btn-sm btn-danger" onClick={() => remove(c)}>Obriši</button>
                   </td>
@@ -247,7 +259,7 @@ export function AdminUsers() {
       </div>
       {loading && <Spinner />}
       {error && <ErrorState error={error} onRetry={reload} />}
-      {data?.length === 0 && <EmptyState icon="👥" title="Nema korisnika za odabrane filtre" />}
+      {data?.length === 0 && <EmptyState icon="users" title="Nema korisnika za odabrane filtre" />}
       {data?.length > 0 && (
         <div className="table-wrap">
           <table className="table">
@@ -262,7 +274,7 @@ export function AdminUsers() {
                       {roles.data?.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                     </select>
                   </td>
-                  <td>{u.isActive ? <span className="badge" style={{ '--c': '#10b981' }}>Aktivan</span> : <span className="badge" style={{ '--c': '#6b7280' }}>Deaktiviran</span>}</td>
+                  <td>{u.isActive ? <span className="badge" style={{ '--c': 'var(--st-rijesena)' }}>Aktivan</span> : <span className="badge" style={{ '--c': 'var(--muted)' }}>Deaktiviran</span>}</td>
                   <td><small>{formatDateTime(u.createdAt)}</small></td>
                   <td><small>{u.lastLoginAt ? timeAgo(u.lastLoginAt) : '—'}</small></td>
                   <td className="actions">
@@ -319,7 +331,7 @@ export function AdminReports() {
           <label>Kategorija
             <select value={f.kategorija} onChange={(e) => update({ kategorija: e.target.value })}>
               <option value="">Sve</option>
-              {categories.data?.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
+              {categories.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
           <label>Poredak
@@ -335,18 +347,18 @@ export function AdminReports() {
       </div>
       {loading && <Spinner />}
       {error && <ErrorState error={error} onRetry={reload} />}
-      {data?.length === 0 && <EmptyState icon="🎉" title="Nema prijava za obradu">Sve je riješeno – ili promijenite filtre.</EmptyState>}
+      {data?.length === 0 && <EmptyState icon="check" title="Nema prijava za obradu">Sve je riješeno – ili promijenite filtre.</EmptyState>}
       {data?.length > 0 && (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>#</th><th>Prijava</th><th>Status</th><th>Prioritet</th><th>👍</th><th>Dodijeljeno</th><th>Starost</th></tr></thead>
+            <thead><tr><th>#</th><th>Prijava</th><th>Status</th><th>Prioritet</th><th>Glasovi</th><th>Dodijeljeno</th><th>Starost</th></tr></thead>
             <tbody>
               {data.map((r) => {
                 const ageDays = (Date.now() - new Date(r.createdAt)) / 86400000
                 return (
                   <tr key={r.id}>
-                    <td>{r.id}</td>
-                    <td><Link to={`/prijave/${r.id}`}><strong>{r.category.icon} {r.title}</strong></Link><small className="muted block">{r.location.address}</small></td>
+                    <td className="num"><strong>{reportNo(r.id)}</strong></td>
+                    <td><Link to={`/prijave/${r.id}`}><strong>{r.title}</strong></Link><small className="muted block">{r.location.address}</small></td>
                     <td><StatusBadge status={r.status} /></td>
                     <td><PriorityBadge priority={r.priority} /></td>
                     <td>{r.votesCount}</td>

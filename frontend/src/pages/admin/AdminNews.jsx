@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Icon from '../../components/Icon'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, qs } from '../../api/client'
 import { useApi } from '../../api/useApi'
@@ -73,7 +74,7 @@ export function AdminNewsList() {
 
       {loading && <Spinner />}
       {error && <ErrorState error={error} onRetry={reload} />}
-      {data?.length === 0 && <EmptyState icon="📰" title="Nema vijesti" action={<Link to="/admin/vijesti/nova" className="btn btn-primary">Napiši vijest</Link>} />}
+      {data?.length === 0 && <EmptyState icon="news" title="Nema vijesti" action={<Link to="/admin/vijesti/nova" className="btn btn-primary">Napiši vijest</Link>} />}
       {data?.length > 0 && (
         <div className="table-wrap">
           <table className="table">
@@ -83,7 +84,7 @@ export function AdminNewsList() {
                 const scheduled = n.status === 'published' && n.publishedAt && new Date(n.publishedAt) > new Date()
                 return (
                   <tr key={n.id}>
-                    <td><Link to={`/admin/vijesti/${n.id}`}><strong>{n.title}</strong></Link>{n.isFeatured && <span className="chip chip-accent">★</span>}</td>
+                    <td><Link to={`/admin/vijesti/${n.id}`}><strong>{n.title}</strong></Link>{n.isFeatured && <span className="chip chip-accent"><Icon name="star" size={15} title="Istaknuto" /></span>}</td>
                     <td>{n.category.name}</td>
                     <td><NewsStatusBadge status={n.status} />{scheduled && <small className="muted block">zakazano {formatDateTime(n.publishedAt)}</small>}</td>
                     <td>{n.author.name}</td>
@@ -92,7 +93,7 @@ export function AdminNewsList() {
                       <Link to={`/admin/vijesti/${n.id}`} className="btn btn-sm btn-ghost">Uredi</Link>
                       {n.status !== 'published' && <button className="btn btn-sm btn-outline" onClick={() => setStatus(n, 'published')}>Objavi</button>}
                       {n.status === 'published' && <button className="btn btn-sm btn-outline" onClick={() => setStatus(n, 'withdrawn')}>Povuci</button>}
-                      {n.status === 'published' && !scheduled && <a className="btn btn-sm btn-ghost" href={`/vijesti/${n.slug}`} target="_blank" rel="noreferrer">Pogledaj ↗</a>}
+                      {n.status === 'published' && !scheduled && <a className="btn btn-sm btn-ghost" href={`/vijesti/${n.slug}`} target="_blank" rel="noreferrer">Pogledaj <Icon name="external" size={15} /></a>}
                       <button className="btn btn-sm btn-danger" onClick={() => setToDelete(n)}>Obriši</button>
                     </td>
                   </tr>
@@ -266,7 +267,7 @@ export function AdminNewsEdit() {
                 </div>
               </div>
             ) : (
-              <button type="button" className="dropzone small" onClick={() => fileRef.current?.click()}>🖼️ Odaberi sliku</button>
+              <button type="button" className="dropzone small" onClick={() => fileRef.current?.click()}><Icon name="image" /> Odaberi sliku</button>
             )}
             <input id="image" ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { uploadImage(e.target.files[0]); e.target.value = '' }} />
           </Field>
@@ -276,7 +277,7 @@ export function AdminNewsEdit() {
             <button className="btn btn-outline" disabled={busy} onClick={() => save(isNew ? 'draft' : undefined)}>{isNew ? 'Spremi nacrt' : 'Spremi promjene'}</button>
             {!isNew && status === 'published' && <button className="btn btn-ghost" disabled={busy} onClick={() => save('withdrawn')}>Povuci iz javnog prikaza</button>}
             {!isNew && status !== 'draft' && <button className="btn btn-ghost" disabled={busy} onClick={() => save('draft')}>Vrati u nacrt</button>}
-            <Link to="/admin/vijesti" className="btn btn-ghost">← Natrag na popis</Link>
+            <Link to="/admin/vijesti" className="btn btn-ghost"><Icon name="arrowLeft" size={18} /> Natrag na popis</Link>
           </div>
         </aside>
       </div>

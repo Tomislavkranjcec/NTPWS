@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
+import Icon from '../../components/Icon'
 import { useApi } from '../../api/useApi'
 import { ErrorState, Spinner } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
@@ -11,13 +12,13 @@ export function AdminLayout() {
       <aside className="admin-nav card">
         <p className="muted small">Prijavljeni ste kao<br /><strong>{user.firstName} {user.lastName}</strong><br />{ROLE_LABELS[user.role]}</p>
         <nav aria-label="Administracija">
-          <NavLink end to="/admin">📊 Pregled</NavLink>
-          {can('reports.manage') && <NavLink to="/admin/prijave">📋 Red prijava</NavLink>}
-          {can('news.edit_own') && <NavLink to="/admin/vijesti">📰 Vijesti</NavLink>}
-          {can('news_categories.manage') && <NavLink to="/admin/kategorije-vijesti">🏷️ Kategorije vijesti</NavLink>}
-          {can('report_categories.manage') && <NavLink to="/admin/kategorije-prijava">🗂️ Kategorije prijava</NavLink>}
-          {can('users.manage') && <NavLink to="/admin/korisnici">👥 Korisnici</NavLink>}
-          {can('activity.view') && <NavLink to="/admin/aktivnosti">🧾 Zapisnik aktivnosti</NavLink>}
+          <NavLink end to="/admin"><Icon name="chart" /> Pregled</NavLink>
+          {can('reports.manage') && <NavLink to="/admin/prijave"><Icon name="queue" /> Red prijava</NavLink>}
+          {can('news.edit_own') && <NavLink to="/admin/vijesti"><Icon name="news" /> Vijesti</NavLink>}
+          {can('news_categories.manage') && <NavLink to="/admin/kategorije-vijesti"><Icon name="tag" /> Kategorije vijesti</NavLink>}
+          {can('report_categories.manage') && <NavLink to="/admin/kategorije-prijava"><Icon name="folder" /> Kategorije prijava</NavLink>}
+          {can('users.manage') && <NavLink to="/admin/korisnici"><Icon name="users" /> Korisnici</NavLink>}
+          {can('activity.view') && <NavLink to="/admin/aktivnosti"><Icon name="log" /> Zapisnik aktivnosti</NavLink>}
         </nav>
       </aside>
       <section className="admin-main">

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import Icon from './Icon'
 
 /**
  * Uređivač obogaćenog teksta (TipTap). Dopuštene oznake odgovaraju whitelisti na backendu
@@ -20,8 +21,9 @@ export default function RichTextEditor({ value, onChange, id, invalid }) {
   })
 
   // vanjska promjena sadržaja (npr. učitavanje vijesti)
+  // (u StrictModeu TipTap uništi prvu instancu – na uništenom uređivaču getHTML() ruši stranicu)
   useEffect(() => {
-    if (editor && value !== undefined && value !== editor.getHTML() && !editor.isFocused) {
+    if (editor && !editor.isDestroyed && value !== undefined && value !== editor.getHTML() && !editor.isFocused) {
       editor.commands.setContent(value || '', { emitUpdate: false })
     }
   }, [value, editor])
@@ -61,13 +63,13 @@ export default function RichTextEditor({ value, onChange, id, invalid }) {
         <B on={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} active={state.h2} label="Naslov">H2</B>
         <B on={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} active={state.h3} label="Podnaslov">H3</B>
         <span className="rte-sep" />
-        <B on={() => editor.chain().focus().toggleBulletList().run()} active={state.bullet} label="Popis">•≡</B>
-        <B on={() => editor.chain().focus().toggleOrderedList().run()} active={state.ordered} label="Numerirani popis">1≡</B>
-        <B on={() => editor.chain().focus().toggleBlockquote().run()} active={state.quote} label="Citat">❝</B>
-        <B on={setLink} active={state.link} label="Poveznica">🔗</B>
+        <B on={() => editor.chain().focus().toggleBulletList().run()} active={state.bullet} label="Popis">• —</B>
+        <B on={() => editor.chain().focus().toggleOrderedList().run()} active={state.ordered} label="Numerirani popis">1.</B>
+        <B on={() => editor.chain().focus().toggleBlockquote().run()} active={state.quote} label="Citat"><Icon name="quote" size={18} /></B>
+        <B on={setLink} active={state.link} label="Poveznica"><Icon name="link" size={18} /></B>
         <span className="rte-sep" />
-        <B on={() => editor.chain().focus().undo().run()} label="Poništi">↶</B>
-        <B on={() => editor.chain().focus().redo().run()} label="Ponovi">↷</B>
+        <B on={() => editor.chain().focus().undo().run()} label="Poništi"><Icon name="undo" size={18} /></B>
+        <B on={() => editor.chain().focus().redo().run()} label="Ponovi"><Icon name="redo" size={18} /></B>
       </div>
       <EditorContent editor={editor} />
     </div>
