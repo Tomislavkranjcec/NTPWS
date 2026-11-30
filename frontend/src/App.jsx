@@ -30,7 +30,7 @@ const AdminActivity = admin("AdminActivity", "AdminManage")
 function NotFound() {
   return (
     <div className="container section">
-      <EmptyState icon="🧭" title="Stranica ne postoji" action={<Link to="/" className="btn btn-primary">Na početnu</Link>}>
+      <EmptyState icon="compass" title="Stranica ne postoji" action={<Link to="/" className="btn btn-primary">Na početnu</Link>}>
         Provjerite adresu ili se vratite na početnu stranicu.
       </EmptyState>
     </div>

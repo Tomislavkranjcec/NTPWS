@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { PRIORITY, STATUS, NEWS_STATUS } from '../utils/format'
+import Icon, { categoryIconName } from './Icon'
 
 export function Spinner({ label = 'Učitavanje…' }) {
   return (
@@ -10,10 +11,10 @@ export function Spinner({ label = 'Učitavanje…' }) {
   )
 }
 
-export function EmptyState({ icon = '🔍', title, children, action }) {
+export function EmptyState({ icon = 'search', title, children, action }) {
   return (
     <div className="empty">
-      <div className="empty-icon" aria-hidden="true">{icon}</div>
+      <div className="empty-icon"><Icon name={icon} size={30} /></div>
       <h3>{title}</h3>
       {children && <p className="muted">{children}</p>}
       {action}
@@ -26,7 +27,7 @@ export function ErrorState({ error, onRetry }) {
   const offline = error?.code === 'NETWORK' || error?.code === 'SERVER' || error?.status >= 500
   return (
     <div className="empty error-state" role="alert">
-      <div className="empty-icon" aria-hidden="true">{offline ? '📡' : error?.status === 404 ? '🗺️' : '⚠️'}</div>
+      <div className="empty-icon"><Icon name={offline ? 'offline' : error?.status === 404 ? 'compass' : 'alert'} size={30} /></div>
       <h3>{offline ? 'Servis trenutno nije dostupan' : error?.status === 404 ? 'Nije pronađeno' : 'Došlo je do pogreške'}</h3>
       <p className="muted">{error?.message}</p>
       {onRetry && <button className="btn btn-outline" onClick={onRetry}>Pokušaj ponovno</button>}
@@ -35,25 +36,25 @@ export function ErrorState({ error, onRetry }) {
 }
 
 export function StatusBadge({ status }) {
-  const s = STATUS[status] ?? { label: status, color: '#64748b' }
+  const s = STATUS[status] ?? { label: status, color: 'var(--muted)' }
   return <span className="badge" style={{ '--c': s.color }}>{s.label}</span>
 }
 
 export function PriorityBadge({ priority }) {
-  const p = PRIORITY[priority] ?? { label: priority, color: '#64748b' }
-  return <span className="badge badge-soft" style={{ '--c': p.color }}>● {p.label}</span>
+  const p = PRIORITY[priority] ?? { label: priority, color: 'var(--muted)' }
+  return <span className="badge badge-soft" style={{ '--c': p.color }}>{p.label}<span className="sr-only"> prioritet</span></span>
 }
 
 export function NewsStatusBadge({ status }) {
-  const s = NEWS_STATUS[status] ?? { label: status, color: '#64748b' }
+  const s = NEWS_STATUS[status] ?? { label: status, color: 'var(--muted)' }
   return <span className="badge" style={{ '--c': s.color }}>{s.label}</span>
 }
 
 export function CategoryChip({ category }) {
   if (!category) return null
   return (
-    <span className="chip" style={{ '--c': category.color ?? '#64748b' }}>
-      <span aria-hidden="true">{category.icon}</span> {category.name}
+    <span className="chip" style={{ '--c': category.color ?? 'var(--muted)' }}>
+      <Icon name={categoryIconName(category.slug)} size={18} /> {category.name}
     </span>
   )
 }
@@ -65,13 +66,13 @@ export function Pagination({ meta, onPage }) {
   for (let p = Math.max(1, page - 2); p <= Math.min(totalPages, page + 2); p++) pages.push(p)
   return (
     <nav className="pagination" aria-label="Straničenje">
-      <button className="btn btn-ghost" disabled={page <= 1} onClick={() => onPage(page - 1)}>‹ Prethodna</button>
+      <button className="btn btn-ghost" disabled={page <= 1} onClick={() => onPage(page - 1)}><Icon name="chevronLeft" size={18} /> Prethodna</button>
       {pages[0] > 1 && <><button className="page" onClick={() => onPage(1)}>1</button>{pages[0] > 2 && <span>…</span>}</>}
       {pages.map((p) => (
         <button key={p} className={`page ${p === page ? 'active' : ''}`} aria-current={p === page ? 'page' : undefined} onClick={() => onPage(p)}>{p}</button>
       ))}
       {pages.at(-1) < totalPages && <>{pages.at(-1) < totalPages - 1 && <span>…</span>}<button className="page" onClick={() => onPage(totalPages)}>{totalPages}</button></>}
-      <button className="btn btn-ghost" disabled={page >= totalPages} onClick={() => onPage(page + 1)}>Sljedeća ›</button>
+      <button className="btn btn-ghost" disabled={page >= totalPages} onClick={() => onPage(page + 1)}>Sljedeća <Icon name="chevronRight" size={18} /></button>
       <span className="muted small">ukupno {meta.total}</span>
     </nav>
   )

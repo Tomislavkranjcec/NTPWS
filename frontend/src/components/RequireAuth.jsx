@@ -13,7 +13,7 @@ export default function RequireAuth({ permission, children }) {
   if (permission && !can(permission)) {
     return (
       <div className="container section">
-        <EmptyState icon="🔒" title="Nemate ovlasti">Ova stranica dostupna je samo korisnicima s odgovarajućom ulogom.</EmptyState>
+        <EmptyState icon="lock" title="Nemate ovlasti">Ova stranica dostupna je samo korisnicima s odgovarajućom ulogom.</EmptyState>
       </div>
     )
   }

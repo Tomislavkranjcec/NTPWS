@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
+import Icon from './Icon'
 import { timeAgo } from '../utils/format'
 
 /** Zvonce s obavijestima o promjenama na praćenim prijavama (osvježava se svake minute). */
@@ -28,8 +29,18 @@ export default function NotificationBell() {
 
   useEffect(() => {
     const close = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false)
+    const onKey = (e) => {
+      if (e.key === 'Escape' && ref.current?.querySelector('.bell-panel')) {
+        setOpen(false)
+        ref.current.querySelector('button')?.focus()
+      }
+    }
     document.addEventListener('click', close)
-    return () => document.removeEventListener('click', close)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('click', close)
+      document.removeEventListener('keydown', onKey)
+    }
   }, [])
 
   const markAll = async () => {
@@ -49,7 +60,7 @@ export default function NotificationBell() {
   return (
     <div className="bell" ref={ref}>
       <button className="icon-btn" aria-label={`Obavijesti (${unread} nepročitanih)`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        🔔{unread > 0 && <span className="bell-count">{unread > 9 ? '9+' : unread}</span>}
+        <Icon name="bell" size={22} />{unread > 0 && <span className="bell-count">{unread > 9 ? '9+' : unread}</span>}
       </button>
       {open && (
         <div className="bell-panel">
