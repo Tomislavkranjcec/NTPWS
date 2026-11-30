@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, ApiError, qs } from '../api/client'
 import { useApi } from '../api/useApi'
+import Icon, { categoryIconName } from '../components/Icon'
 import { LocationPicker } from '../components/Maps'
 import { Field, FormError } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { formatDateTime, STATUS, timeAgo } from '../utils/format'
+import { formatDateTime, reportNo, STATUS, timeAgo } from '../utils/format'
 
 const MAX_FILES = 4
 const MAX_BYTES = 5 * 1024 * 1024
@@ -173,7 +174,7 @@ export default function ReportNew() {
         }
       }
       toast('Prijava je poslana! Obavijestit ćemo vas o svakoj promjeni statusa.')
-      navigate(`/prijave/${id}`)
+      navigate(`/prijave/${id}`, { state: { justFiled: true } })
     } catch (err) {
       if (err instanceof ApiError && err.details) setErrors(err.details)
       setFormError(err)
@@ -190,15 +191,20 @@ export default function ReportNew() {
       </header>
 
       <form className="report-form" onSubmit={submit} noValidate>
-        <section className="card pad">
-          <h2><span className="step-n sm">1</span> Gdje je problem? <span className="req">*</span></h2>
+        <section className="card form-part" aria-labelledby="part-1">
+          <header className="form-part-head">
+            <span className="step-n">1</span>
+            <h2 id="part-1">Gdje je problem? <span className="req">*</span></h2>
+            <p>Kliknite na kartu ili povucite oznaku na točno mjesto problema.</p>
+          </header>
+          <div className="form-part-body">
           <div className="loc-tools">
             <div className="inline-search" role="search">
               <label htmlFor="addr-q" className="sr-only">Pretraži adresu</label>
               <input id="addr-q" type="search" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && doSearch(e)} placeholder="Upišite adresu, npr. Ilica 10" />
-              <button type="button" className="btn btn-outline" onClick={doSearch}>Traži</button>
+              <button type="button" className="btn btn-outline" onClick={doSearch}><Icon name="search" size={18} /> Traži</button>
             </div>
-            <button type="button" className="btn btn-ghost" onClick={useMyLocation}>🎯 Moja lokacija</button>
+            <button type="button" className="btn btn-ghost" onClick={useMyLocation}><Icon name="locate" size={18} /> Moja lokacija</button>
           </div>
           {searchResults?.loading && <p className="muted small">Tražim adresu…</p>}
           {searchResults?.error && <div className="alert alert-warn">{searchResults.error.message}</div>}
@@ -206,22 +212,22 @@ export default function ReportNew() {
             searchResults.items.length === 0 ? <p className="muted small">Adresa nije pronađena. Označite mjesto izravno na karti.</p> : (
               <ul className="search-results">
                 {searchResults.items.map((r) => (
-                  <li key={`${r.lat}${r.lng}`}><button type="button" className="link-btn" onClick={() => { setPosition({ lat: r.lat, lng: r.lng }); setSearchResults(null) }}>📍 {r.label}</button></li>
+                  <li key={`${r.lat}${r.lng}`}><button type="button" className="link-btn" onClick={() => { setPosition({ lat: r.lat, lng: r.lng }); setSearchResults(null) }}><Icon name="pin" size={17} /> {r.label}</button></li>
                 ))}
               </ul>
             )
           )}
 
-          <p className="muted small">Kliknite na kartu ili povucite oznaku na točno mjesto problema.</p>
           <LocationPicker value={position} onChange={setPosition} nearby={nearby} />
           {errors.location && !position && <p className="field-error location-error" role="alert">{errors.location}</p>}
 
           {position && (
             <div className="geo-result">
-              {geo.loading && <p className="muted">🔎 Tražim adresu na OpenStreetMapu…</p>}
+              {geo.loading && <p className="muted">Tražim adresu na OpenStreetMapu…</p>}
               {geo.error && (
                 <div className="alert alert-warn" role="alert">
-                  <strong>Adresu nije moguće automatski odrediti.</strong> {geo.error.message} Upišite je ručno – lokacija na karti je spremljena.
+                  <Icon name="alert" />
+                  <span><strong>Adresu nije moguće automatski odrediti.</strong> {geo.error.message} Upišite je ručno – lokacija na karti je spremljena.</span>
                 </div>
               )}
               <Field label="Adresa" name="address" error={errors.address} hint={geo.result ? `Izvor: OpenStreetMap Nominatim · ${geo.result.cached ? 'iz predmemorije, dohvaćeno' : 'dohvaćeno'} ${formatDateTime(geo.result.fetchedAt)}` : 'Možete je i ručno ispraviti.'}>
@@ -233,32 +239,38 @@ export default function ReportNew() {
 
           {nearby.length > 0 && (
             <div className="duplicates" role="region" aria-label="Mogući duplikati">
-              <h3>⚠️ U blizini već postoje otvorene prijave</h3>
+              <h3><Icon name="alert" /> U blizini već postoje otvorene prijave</h3>
               <p className="muted small">Ako je riječ o istom problemu, podržite postojeću prijavu umjesto nove – tako se brže rješava.</p>
               <ul>
                 {nearby.map((n) => (
                   <li key={n.id}>
-                    <span>{n.category.icon} <Link to={`/prijave/${n.id}`} target="_blank">{n.title}</Link>
-                      <small className="muted"> · {n.distance} m · {STATUS[n.status].label} · {timeAgo(n.createdAt)} · 👍 {n.votesCount}</small>
+                    <span><Link to={`/prijave/${n.id}`} target="_blank">{n.title}</Link>
+                      <small className="muted"> · {reportNo(n.id)} · {n.distance} m · {STATUS[n.status].label} · {timeAgo(n.createdAt)} · {n.votesCount} glasova</small>
                     </span>
                     <button type="button" className="btn btn-sm btn-outline" disabled={voted[n.id]} onClick={() => vote(n.id)}>
-                      {voted[n.id] ? '✓ Podržano' : '👍 I mene muči'}
+                      {voted[n.id] ? <><Icon name="check" size={17} /> Podržano</> : <><Icon name="metoo" size={17} /> I mene muči</>}
                     </button>
                   </li>
                 ))}
               </ul>
             </div>
           )}
+          </div>
         </section>
 
-        <section className="card pad">
-          <h2><span className="step-n sm">2</span> Što je problem?</h2>
+        <section className="card form-part" aria-labelledby="part-2">
+          <header className="form-part-head">
+            <span className="step-n">2</span>
+            <h2 id="part-2">Što je problem?</h2>
+            <p>Vrsta problema određuje nadležnu službu – ne morate tražiti kome se obratiti.</p>
+          </header>
+          <div className="form-part-body">
           <Field label="Kategorija" name="categoryId" error={errors.categoryId} required>
             <div className="cat-grid" role="radiogroup" aria-label="Kategorija">
               {categories.data?.map((c) => (
                 <label key={c.id} className={`cat-option ${String(form.categoryId) === String(c.id) ? 'selected' : ''}`} style={{ '--c': c.color }}>
                   <input type="radio" name="categoryId" value={c.id} checked={String(form.categoryId) === String(c.id)} onChange={set('categoryId')} />
-                  <span className="cat-icon" aria-hidden="true">{c.icon}</span>
+                  <span className="cat-icon"><Icon name={categoryIconName(c)} size={26} /></span>
                   <span>{c.name}</span>
                 </label>
               ))}
@@ -274,10 +286,16 @@ export default function ReportNew() {
             <input type="checkbox" checked={form.isAnonymous} onChange={set('isAnonymous')} />
             Prijavi anonimno <small className="muted">(vaše ime neće biti javno prikazano; službe ga i dalje vide)</small>
           </label>
+          </div>
         </section>
 
-        <section className="card pad">
-          <h2><span className="step-n sm">3</span> Fotografije <small className="muted">(neobavezno, do {MAX_FILES})</small></h2>
+        <section className="card form-part" aria-labelledby="part-3">
+          <header className="form-part-head">
+            <span className="step-n">3</span>
+            <h2 id="part-3">Fotografije</h2>
+            <p>Neobavezno, do {MAX_FILES}. Pomažu službi procijeniti problem.</p>
+          </header>
+          <div className="form-part-body">
           <div
             className="dropzone"
             onDragOver={(e) => e.preventDefault()}
@@ -287,7 +305,8 @@ export default function ReportNew() {
             tabIndex={0}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && fileInput.current?.click()}
           >
-            📷 Povucite fotografije ovdje ili kliknite za odabir
+            <Icon name="camera" size={28} />
+            Povucite fotografije ovdje ili kliknite za odabir
             <small className="muted">JPG, PNG ili WebP, najviše 5 MB po fotografiji</small>
             <input ref={fileInput} type="file" accept={TYPES.join(',')} multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
           </div>
@@ -297,11 +316,12 @@ export default function ReportNew() {
               {files.map((f, i) => (
                 <div key={f.preview} className="thumb">
                   <img src={f.preview} alt={`Odabrana fotografija ${i + 1}`} />
-                  <button type="button" aria-label="Ukloni fotografiju" onClick={() => setFiles((list) => list.filter((_, j) => j !== i))}>×</button>
+                  <button type="button" aria-label="Ukloni fotografiju" onClick={() => setFiles((list) => list.filter((_, j) => j !== i))}><Icon name="close" size={16} /></button>
                 </div>
               ))}
             </div>
           )}
+          </div>
         </section>
 
         <FormError error={formError} />
