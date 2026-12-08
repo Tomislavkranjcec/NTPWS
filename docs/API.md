@@ -87,7 +87,8 @@ Pogreške: `400`, `401 INVALID_CREDENTIALS` (ista poruka za nepostojeći e-mail 
 `204` – sesija je uništena, kolačić obrisan.
 
 ### `PATCH /profil` 👤
-`{ "firstName": "Ana", "lastName": "Primjerić", "neighborhood": "Trešnjevka" }` → `200` s korisnikom.
+`{ "firstName": "Ana", "lastName": "Primjerić", "neighborhood": "Trešnjevka", "emailNotifications": false }` → `200` s korisnikom.
+`emailNotifications` (neobavezno) uključuje ili isključuje obavijesti e-poštom (potvrda prijave, promjena statusa).
 Druga polja (npr. `role`, `email`) → `400`.
 
 ### `PATCH /profil/lozinka` 👤
@@ -193,7 +194,9 @@ Pogreške: `400` (nedopušten tip, prevelika datoteka, nije slika), `403`, `404`
 Parametri: `q` (ime, prezime, e-mail), `uloga` (`korisnik|referent|urednik|administrator`), `aktivan` (`1|0`), `page`, `perPage`.
 
 ### `PATCH /korisnici/{id}` 🔑
-`{ "roleId": 3 }` i/ili `{ "isActive": false }` → `200`.
+`{ "roleId": 3 }`, `{ "isActive": false }` i/ili `{ "department": "Gradski ured za promet" }` → `200`.
+`department` je služba referenta (prazan niz uklanja službu); referent tada prima obavijesti o novim prijavama iz
+kategorija te službe i može filtrirati `GET /prijave?sluzba=moja`.
 Deaktivacija odmah poništava sve otvorene sesije korisnika. Pogreške: `400`, `403`, `404`,
 `409` (administrator ne može deaktivirati sebe ni sebi ukloniti ulogu; mora ostati barem jedan aktivni administrator).
 
@@ -230,6 +233,9 @@ Deset najaktivnijih građana (bodovi, značka). Prikazuje se samo skraćeno ime 
 ```
 Kod anonimnih prijava `author` je `null` (osim za autora i referente). `assignedTo` vide samo referenti.
 
+`sluzba=moja` 🛠️ – samo prijave iz kategorija za koje je nadležna služba prijavljenog referenta
+(`400` ako referentu nije dodijeljena služba).
+
 ### `GET /prijave/karta` 🌐
 Isti filtri kao popis, lagani zapisi za kartu (do 1500): `id, title, status, priority, lat, lng, votesCount, category`.
 
@@ -240,8 +246,9 @@ Otvorene prijave u radijusu – za upozorenje o duplikatu. Parametri: `lat`, `ln
 ### `GET /prijave/{id}` 🌐
 Detalj + `images` (`kind`: `prijava|rjesenje`), `history` (vremenska crta statusa), `followersCount`, `hasVoted`, `isFollowing`,
 `allowedTransitions` (za referente), `canEdit`, `canDelete`. `404` ako ne postoji.
+`isGuest` označava prijavu bez računa; `reporterEmail` (kontakt građanina) vidi samo referent ili administrator, inače `null`.
 
-### `POST /prijave` 👤
+### `POST /prijave` 🌐 (prijavljeni korisnik ili građanin bez računa)
 Tijelo – JSON Schema [`report.create.schema.json`](../backend/schemas/report.create.schema.json)
 (primjeri: [valjan](../backend/schemas/examples/report.valid.json), [nevaljan](../backend/schemas/examples/report.invalid.json)):
 
@@ -254,8 +261,13 @@ Tijelo – JSON Schema [`report.create.schema.json`](../backend/schemas/report.c
 | `address` | string\|null | do 255 |
 | `addressSource` | `geocoder`\|`manual`\|null | |
 | `isAnonymous` | boolean | |
+| `reporterEmail` | string | **obavezno bez računa**, ispravna e-pošta; prijavljeni korisnik ga ne šalje (`400`) |
+| `reporterName` | string\|null | bez računa, neobavezno, do 80; prikazuje se uz prijavu |
 
-Odgovor `201` (status `nova`, autor automatski prati prijavu, +10 bodova). Pogreške: `400`, `401`, `429` (10 prijava/h).
+Odgovor `201` (status `nova`; prijavljeni autor automatski prati prijavu i dobiva +10 bodova).
+Prijava bez računa u odgovoru dobiva **jednokratni `guestToken`** (za fotografije, vidi niže).
+Nakon spremanja: potvrda s brojem prijave na e-poštu autora, poruka na adresu nadležne službe (kategorija)
+i obavijest referentima te službe. Pogreške: `400`, `429` (10 prijava/h po korisniku, 5/h po IP adresi bez računa).
 
 Nevaljani primjer → `400`:
 ```json
@@ -283,6 +295,7 @@ Dopušteni prijelazi statusa:
 { "duplicateOf": 1 }    // prijava postaje "odbijena", pratitelji prelaze na izvornu prijavu
 ```
 Promjena statusa (u transakciji) zapisuje povijest, šalje obavijesti pratiteljima i bilježi se u zapisnik.
+Nakon spremanja šalje se poruka e-poštom svim pratiteljima koji to žele i građaninu bez računa (ako se nije odjavio).
 Pogreške: `400` (nedopušten prijelaz, odbijanje bez razloga, neispravan referent), `401`, `403` (građanin mijenja status;
 uređivanje tuđe ili već obrađene prijave), `404`.
 
@@ -292,7 +305,13 @@ Autor dok je status `nova`, inače samo administrator. `204`.
 ### `POST /prijave/{id}/slike` 👤 / 🛠️
 `multipart/form-data`: `images[]` (jedna ili više datoteka), `kind` = `prijava` (autor dok je prijava otvorena, ili referent)
 ili `rjesenje` (samo referent). Najviše 4 po vrsti; JPG/PNG/WebP do 5 MB. `201` s popisom slika.
-Pogreške: `400` (tip, veličina, broj), `403`.
+Bez računa: zaglavlje `X-Report-Token: <guestToken>`, samo `kind=prijava`, dok je prijava `nova` i najviše 2 h nakon slanja.
+Pogreške: `400` (tip, veličina, broj), `401` (bez prijave i bez ispravnog tokena), `403`.
+
+### `POST /prijave/{id}/odjava-obavijesti` 🌐
+`{ "potpis": "<64 heksadecimalna znaka iz poveznice u poruci>" }` → `200 { "unsubscribed": true }`.
+Građanin bez računa isključuje obavijesti e-poštom za tu prijavu. Potpis je HMAC izveden iz tajne koja postoji samo
+u bazi, pa se ne može pogoditi. Pogreške: `403` (pogrešan potpis ili prijava s računom), `404`.
 
 ### `DELETE /prijave/{id}/slike/{imageId}` 👤 / 🛠️
 `204`. Autor smije brisati fotografije svoje prijave dok je `nova`.
@@ -335,9 +354,12 @@ Aktivne kategorije s brojem prijava (`reportsCount`, `openCount`). `?sve=1` za a
 
 ### `POST /kategorije-prijava` 🔑 · `PATCH /kategorije-prijava/{id}` 🔑
 ```json
-{ "name": "Javni prijevoz", "description": "Stajališta, nadstrešnice", "color": "#0ea5e9", "icon": "🚌", "department": "ZET", "isActive": true }
+{ "name": "Javni prijevoz", "description": "Stajališta, nadstrešnice", "color": "#0ea5e9", "icon": "sign",
+  "department": "Gradski ured za promet", "departmentEmail": "promet@kvartfix.test", "isActive": true }
 ```
-`color` mora biti `#RRGGBB`. Pogreške: `400`, `403`, `404`.
+`color` mora biti `#RRGGBB`; `icon` je naziv ikone iz sučelja (`road`, `lamp`, `bin`, `tree`, `swing`, `drop`, `sign`,
+`spray`, `dots`). `departmentEmail` je adresa na koju stiže svaka nova prijava iz kategorije; vidi je samo administrator.
+Pogreške: `400`, `403`, `404`.
 
 ### `DELETE /kategorije-prijava/{id}` 🔑
 `204`; **`409` ako kategorija ima prijava** (umjesto brisanja koristi se `isActive: false`).

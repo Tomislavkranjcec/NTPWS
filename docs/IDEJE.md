@@ -8,8 +8,8 @@ Prijedlozi u nastavku poredani su po omjeru vrijednosti i truda.
 
 ## Brzo izvedivo (1–2 dana)
 
-1. **E-mail obavijesti** – uz postojeće obavijesti u aplikaciji slati e-mail kod promjene statusa (PHPMailer + SMTP;
-   u razvoju Mailpit). Korisnik u profilu bira „odmah / dnevni sažetak / nikad”.
+1. ~~**E-mail obavijesti**~~ – **ugrađeno** (potvrda prijave, promjena statusa, poruka službi; isključivanje u profilu).
+   Preostaje: izbor „odmah / dnevni sažetak” i slanje iz reda poruka umjesto unutar zahtjeva.
 2. **OpenAPI/Swagger dokumentacija** – `docs/openapi.yaml` + Swagger UI na `/api/docs`. Bonus iz uputa.
 3. **GitHub Actions** – na svaki push: lint PHP-a, `unit.php`, MariaDB servis + `api.php`, `npm run build`. Bonus iz uputa.
 4. **Vremenska prognoza uz radove** (Open-Meteo, bez ključa) – na vijestima o radovima prikaz prognoze za datum radova;
