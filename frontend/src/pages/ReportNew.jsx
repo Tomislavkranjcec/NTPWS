@@ -25,7 +25,7 @@ export default function ReportNew() {
   const [addressSource, setAddressSource] = useState(null)
   const [search, setSearch] = useState('')
   const [searchResults, setSearchResults] = useState(null)
-  const [form, setForm] = useState({ title: '', description: '', categoryId: '', isAnonymous: false })
+  const [form, setForm] = useState({ title: '', description: '', categoryId: '', isAnonymous: false, reporterEmail: '', reporterName: '' })
   const [files, setFiles] = useState([])
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState(null)
@@ -66,20 +66,8 @@ export default function ReportNew() {
 
   useEffect(() => () => files.forEach((f) => URL.revokeObjectURL(f.preview)), [files])
 
-  if (ready && !user) {
-    return (
-      <div className="container section narrow center">
-        <div className="card pad">
-          <h1>Prijava problema</h1>
-          <p>Za prijavu problema potrebno je biti prijavljen – tako vas možemo obavijestiti kad problem bude riješen.</p>
-          <div className="row-center">
-            <Link to="/prijava" state={{ from: '/prijave/nova' }} className="btn btn-primary">Prijava</Link>
-            <Link to="/registracija" className="btn btn-outline">Registracija</Link>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  // bez računa: dovoljna je e-pošta – na nju stižu potvrda s brojem prijave i obavijesti o statusu
+  const guest = ready && !user
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
 
@@ -135,6 +123,7 @@ export default function ReportNew() {
     if (form.title.trim().length < 5) e.title = 'Naslov mora imati najmanje 5 znakova.'
     if (form.description.trim().length < 10) e.description = 'Opis mora imati najmanje 10 znakova.'
     if (!form.categoryId) e.categoryId = 'Odaberite kategoriju.'
+    if (guest && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.reporterEmail.trim())) e.reporterEmail = 'Upišite e-poštu na koju ćemo poslati potvrdu i obavijesti.'
     return e
   }
 
@@ -159,7 +148,8 @@ export default function ReportNew() {
           lng: Number(position.lng.toFixed(6)),
           address: address.trim() || null,
           addressSource: address.trim() ? addressSource ?? 'manual' : null,
-          isAnonymous: form.isAnonymous,
+          isAnonymous: guest ? false : form.isAnonymous,
+          ...(guest ? { reporterEmail: form.reporterEmail.trim(), reporterName: form.reporterName.trim() || null } : {}),
         },
       })
       const id = json.data.id
@@ -168,12 +158,12 @@ export default function ReportNew() {
         files.forEach((f) => fd.append('images[]', f.file))
         fd.append('kind', 'prijava')
         try {
-          await api(`/prijave/${id}/slike`, { method: 'POST', form: fd })
+          await api(`/prijave/${id}/slike`, { method: 'POST', form: fd, headers: json.data.guestToken ? { 'X-Report-Token': json.data.guestToken } : undefined })
         } catch (err) {
           toast(`Prijava je spremljena, ali fotografije nisu: ${err.message}`, 'error')
         }
       }
-      toast('Prijava je poslana! Obavijestit ćemo vas o svakoj promjeni statusa.')
+      toast(`Prijava ${reportNo(id)} je poslana. Potvrdu s brojem prijave poslali smo na ${guest ? form.reporterEmail.trim() : 'vašu e-poštu'}.`)
       navigate(`/prijave/${id}`, { state: { justFiled: true } })
     } catch (err) {
       if (err instanceof ApiError && err.details) setErrors(err.details)
@@ -247,9 +237,13 @@ export default function ReportNew() {
                     <span><Link to={`/prijave/${n.id}`} target="_blank">{n.title}</Link>
                       <small className="muted"> · {reportNo(n.id)} · {n.distance} m · {STATUS[n.status].label} · {timeAgo(n.createdAt)} · {n.votesCount} glasova</small>
                     </span>
-                    <button type="button" className="btn btn-sm btn-outline" disabled={voted[n.id]} onClick={() => vote(n.id)}>
-                      {voted[n.id] ? <><Icon name="check" size={17} /> Podržano</> : <><Icon name="metoo" size={17} /> I mene muči</>}
-                    </button>
+                    {user ? (
+                      <button type="button" className="btn btn-sm btn-outline" disabled={voted[n.id]} onClick={() => vote(n.id)}>
+                        {voted[n.id] ? <><Icon name="check" size={17} /> Podržano</> : <><Icon name="metoo" size={17} /> I mene muči</>}
+                      </button>
+                    ) : (
+                      <Link to={`/prijave/${n.id}`} target="_blank" className="btn btn-sm btn-outline">Pogledaj stanje</Link>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -282,16 +276,39 @@ export default function ReportNew() {
           <Field label="Opis" name="description" error={errors.description} hint={`${form.description.length}/2000 – koliko je velik problem, otkad postoji, je li opasan`} required>
             <textarea id="description" rows={5} value={form.description} onChange={set('description')} maxLength={2000} aria-invalid={!!errors.description} />
           </Field>
-          <label className="check">
-            <input type="checkbox" checked={form.isAnonymous} onChange={set('isAnonymous')} />
-            Prijavi anonimno <small className="muted">(vaše ime neće biti javno prikazano; službe ga i dalje vide)</small>
-          </label>
+          {!guest && (
+            <label className="check">
+              <input type="checkbox" checked={form.isAnonymous} onChange={set('isAnonymous')} />
+              Prijavi anonimno <small className="muted">(vaše ime neće biti javno prikazano; službe ga i dalje vide)</small>
+            </label>
+          )}
           </div>
         </section>
 
+        {guest && (
+          <section className="card form-part" aria-labelledby="part-contact">
+            <header className="form-part-head">
+              <span className="step-n">3</span>
+              <h2 id="part-contact">Kako da vam se javimo?</h2>
+              <p>Ne trebate račun. Na ovu adresu stižu potvrda s brojem prijave i obavijest o svakoj promjeni statusa.</p>
+            </header>
+            <div className="form-part-body">
+              <Field label="E-pošta" name="reporterEmail" error={errors.reporterEmail} hint="Ne prikazuje se javno; vidi je samo nadležna služba." required>
+                <input id="reporterEmail" type="email" autoComplete="email" value={form.reporterEmail} onChange={set('reporterEmail')} maxLength={190} aria-invalid={!!errors.reporterEmail} />
+              </Field>
+              <Field label="Ime" name="reporterName" error={errors.reporterName} hint="Neobavezno. Ako ga upišete, prikazuje se uz prijavu.">
+                <input id="reporterName" autoComplete="given-name" value={form.reporterName} onChange={set('reporterName')} maxLength={80} />
+              </Field>
+              <p className="muted small">
+                Imate račun? <Link to="/prijava" state={{ from: '/prijave/nova' }}>Prijavite se</Link> – tada sve svoje prijave imate na jednom mjestu.
+              </p>
+            </div>
+          </section>
+        )}
+
         <section className="card form-part" aria-labelledby="part-3">
           <header className="form-part-head">
-            <span className="step-n">3</span>
+            <span className="step-n">{guest ? 4 : 3}</span>
             <h2 id="part-3">Fotografije</h2>
             <p>Neobavezno, do {MAX_FILES}. Pomažu službi procijeniti problem.</p>
           </header>
@@ -325,6 +342,7 @@ export default function ReportNew() {
         </section>
 
         <FormError error={formError} />
+        {user && <p className="muted small form-note">Potvrdu s brojem prijave i obavijesti o promjeni statusa šaljemo na {user.email}.</p>}
         <div className="form-actions">
           <Link to="/prijave" className="btn btn-ghost">Odustani</Link>
           <button className="btn btn-primary btn-lg" disabled={busy}>{busy ? 'Šaljem…' : 'Pošalji prijavu'}</button>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useApi } from '../api/useApi'
 import { NewsCard, ReportRows } from '../components/Cards'
 import Icon from '../components/Icon'
@@ -19,6 +19,8 @@ export default function Home() {
   const featuredId = inProgress.data?.[0]?.id ?? (inProgress.data && reports.data?.[0]?.id)
   const featured = useApi(featuredId ? `/prijave/${featuredId}` : null)
   const [hotId, setHotId] = useState(null)
+  const [lookup, setLookup] = useState('')
+  const navigate = useNavigate()
 
   const s = stats.data
   return (
@@ -35,6 +37,11 @@ export default function Home() {
               <Link to="/prijave/nova" className="btn btn-primary btn-lg"><Icon name="pin" /> Prijavi problem</Link>
               <Link to="/karta" className="btn btn-outline btn-lg"><Icon name="map" /> Pogledaj kartu</Link>
             </div>
+            <form className="status-lookup" role="search" onSubmit={(e) => { e.preventDefault(); const n = parseInt(lookup, 10); if (n > 0) navigate(`/prijave/${n}`) }}>
+              <label htmlFor="lookup">Imate broj prijave?</label>
+              <input id="lookup" inputMode="numeric" pattern="[0-9]*" placeholder="npr. 0014" value={lookup} onChange={(e) => setLookup(e.target.value.replace(/\D/g, '').slice(0, 7))} />
+              <button className="btn btn-outline btn-sm" disabled={!lookup}>Provjeri stanje</button>
+            </form>
             {s && (
               <p className="hero-ledger" aria-label="Statistika">
                 <span><b>{s.open}</b>trenutno otvorenih</span>

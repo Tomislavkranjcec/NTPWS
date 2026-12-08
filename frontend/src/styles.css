@@ -330,6 +330,15 @@ code { background: var(--paper-2); padding: .1em .35em; border-radius: var(--r);
 @media (max-width: 1000px) { .home-board { grid-template-columns: 1fr; } .home-map { position: static; } }
 @media (max-width: 640px) { .home-board .row { grid-template-columns: 56px minmax(0, 1fr); } }
 
+/* ---------- Provjera stanja po broju prijave ---------- */
+.status-lookup { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-top: 1.5rem; }
+.status-lookup label { font-weight: 700; font-size: .95rem; }
+.status-lookup input { width: 9.5rem; min-height: 38px; padding: .4rem .7rem; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+
+/* ---------- Obrazac: napomene ---------- */
+.form-note { text-align: right; margin: .25rem 0 0; }
+.profile-check { margin: .25rem 0 1.25rem; }
+
 /* ---------- Kako ide prijava ---------- */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 .step { padding: 1.5rem 1.5rem 1.4rem 0; display: grid; grid-template-columns: auto 1fr; gap: 0 1rem; }

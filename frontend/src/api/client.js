@@ -26,8 +26,8 @@ async function refreshCsrf() {
   return json?.data
 }
 
-export async function api(path, { method = 'GET', body, form, signal, retry = true } = {}) {
-  const headers = { Accept: 'application/json' }
+export async function api(path, { method = 'GET', body, form, signal, retry = true, headers: extraHeaders } = {}) {
+  const headers = { Accept: 'application/json', ...extraHeaders }
   if (method !== 'GET') {
     if (!csrfToken) await refreshCsrf()
     headers['X-CSRF-Token'] = csrfToken
@@ -61,7 +61,7 @@ export async function api(path, { method = 'GET', body, form, signal, retry = tr
     const err = json?.error
     if (err?.code === 'CSRF_INVALID' && retry) {
       await refreshCsrf()
-      return api(path, { method, body, form, signal, retry: false })
+      return api(path, { method, body, form, signal, retry: false, headers: extraHeaders })
     }
     if (!err && res.status >= 500) {
       throw new ApiError(res.status, 'SERVER', 'Poslužitelj trenutno nije dostupan. Pokušajte ponovno za nekoliko trenutaka.')

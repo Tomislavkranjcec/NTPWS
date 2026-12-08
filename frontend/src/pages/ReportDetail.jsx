@@ -110,7 +110,7 @@ export default function ReportDetail() {
           <Receipt report={r} headingLevel={1} className="detail-receipt" showPriority={staff || r.priority !== 'srednja'} animateLatest={justFiled || statusChanged}>
             <p className="byline">
               <span><StatusBadge status={r.status} /></span>
-              <span>prijavio/la {r.author ? r.author.name : 'anonimni građanin'} · {timeAgo(r.createdAt)}</span>
+              <span>prijavio/la {r.author ? r.author.name : 'anonimni građanin'}{r.isGuest ? ' (bez računa)' : ''} · {timeAgo(r.createdAt)}</span>
               {r.duplicateOf && <Link to={`/prijave/${r.duplicateOf}`}>Duplikat prijave {reportNo(r.duplicateOf)}</Link>}
             </p>
             {editing ? (
@@ -180,6 +180,7 @@ export default function ReportDetail() {
             <dt>Prijavljeno</dt><dd>{formatDateTime(r.createdAt)}</dd>
             {r.resolvedAt && <><dt>Riješeno</dt><dd>{formatDateTime(r.resolvedAt)}</dd></>}
             {staff && <><dt>Dodijeljeno</dt><dd>{r.assignedTo?.name ?? 'nije dodijeljeno'}</dd></>}
+            {staff && r.reporterEmail && <><dt>Kontakt</dt><dd><a href={`mailto:${r.reporterEmail}`}>{r.reporterEmail}</a></dd></>}
           </dl>
 
         </aside>

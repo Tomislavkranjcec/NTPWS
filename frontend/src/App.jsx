@@ -14,6 +14,7 @@ import ReportDetail from './pages/ReportDetail'
 import ReportNew from './pages/ReportNew'
 import ReportsList from './pages/ReportsList'
 import Stats from './pages/Stats'
+import Unsubscribe from './pages/Unsubscribe'
 
 // Administracija se učitava tek kad je potrebna (manji početni paket)
 const admin = (name, file) => lazy(() => import(`./pages/admin/${file}.jsx`).then((m) => ({ default: m[name] })))
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="prijave" element={<ReportsList />} />
         <Route path="prijave/nova" element={<ReportNew />} />
         <Route path="prijave/:id" element={<ReportDetail />} />
+        <Route path="prijave/:id/odjava" element={<Unsubscribe />} />
         <Route path="karta" element={<MapPage />} />
         <Route path="vijesti" element={<NewsList />} />
         <Route path="vijesti/:slug" element={<NewsDetail />} />
