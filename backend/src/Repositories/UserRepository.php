@@ -8,7 +8,7 @@ use App\Support\Str;
 
 final class UserRepository
 {
-    private const SELECT = 'SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.neighborhood,
+    private const SELECT = 'SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.neighborhood, u.department, u.email_notifications,
                                    u.is_active, u.points, u.created_at, u.updated_at, u.last_login_at,
                                    r.id AS role_id, r.code AS role, r.name AS role_name
                             FROM users u JOIN roles r ON r.id = u.role_id';
@@ -112,6 +112,16 @@ final class UserRepository
         $this->db->execute('UPDATE users SET role_id = :r WHERE id = :id', ['r' => $roleId, 'id' => $id]);
     }
 
+    public function setDepartment(int $id, ?string $department): void
+    {
+        $this->db->execute('UPDATE users SET department = :d WHERE id = :id', ['d' => $department ?: null, 'id' => $id]);
+    }
+
+    public function setEmailNotifications(int $id, bool $on): void
+    {
+        $this->db->execute('UPDATE users SET email_notifications = :n WHERE id = :id', ['n' => $on ? 1 : 0, 'id' => $id]);
+    }
+
     public function setActive(int $id, bool $active): void
     {
         $this->db->execute('UPDATE users SET is_active = :a WHERE id = :id', ['a' => $active ? 1 : 0, 'id' => $id]);
@@ -156,6 +166,8 @@ final class UserRepository
             'lastName'     => $u['last_name'],
             'displayName'  => self::displayName($u),
             'neighborhood' => $u['neighborhood'],
+            'department'   => $u['department'] ?? null,
+            'emailNotifications' => (bool) ($u['email_notifications'] ?? 1),
             'role'         => $u['role'],
             'roleName'     => $u['role_name'],
             'roleId'       => (int) $u['role_id'],

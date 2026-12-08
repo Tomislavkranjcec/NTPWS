@@ -19,6 +19,20 @@ final class Notifier
         );
     }
 
+    /** Nova prijava: obavijest svim aktivnim referentima čija je služba nadležna za kategoriju. */
+    public static function department(string $department, int $reportId, string $message): int
+    {
+        if ($department === '') {
+            return 0;
+        }
+        return Database::get()->execute(
+            "INSERT INTO notifications (user_id, report_id, type, message)
+             SELECT u.id, :r, 'new_report', :m FROM users u JOIN roles ro ON ro.id = u.role_id
+             WHERE ro.code = 'referent' AND u.is_active = 1 AND u.department = :d",
+            ['r' => $reportId, 'm' => mb_substr($message, 0, 255), 'd' => $department]
+        );
+    }
+
     public static function user(int $userId, string $type, string $message, ?int $reportId = null): void
     {
         Database::get()->execute(

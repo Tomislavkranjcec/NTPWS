@@ -21,7 +21,7 @@ final class ImageStorage
     ];
 
     /** @return array spremljeni zapis iz tablice images */
-    public function store(array $file, int $userId, string $field = 'image'): array
+    public function store(array $file, ?int $userId, string $field = 'image'): array
     {
         $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
         if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {

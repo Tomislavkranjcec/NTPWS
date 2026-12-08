@@ -9,6 +9,8 @@ return [
         // 'dev' prikazuje više detalja u logu; javni odgovori nikad ne sadrže interne detalje
         'env'   => 'dev',
         'url'   => 'http://localhost:8000',
+        // adresa sučelja za poveznice u e-pošti (u razvoju Vite: http://localhost:5173)
+        'frontend_url' => 'http://localhost:8000',
         'timezone' => 'Europe/Zagreb',
     ],
 
@@ -19,6 +21,24 @@ return [
         'user'    => 'root',
         'pass'    => '',
         'charset' => 'utf8mb4',
+    ],
+
+    // E-pošta (potvrda prijave, promjena statusa, nova prijava za službu)
+    'mail' => [
+        // 'log' = poruke se spremaju kao .eml u storage/mail (razvoj); 'smtp' = pravo slanje; 'none' = isključeno
+        'transport' => 'log',
+        'from'      => 'no-reply@kvartfix.test',
+        'from_name' => 'KvartFix',
+        'log_dir'   => __DIR__ . '/../storage/mail',
+        'smtp' => [
+            // npr. Mailpit u razvoju: host localhost, port 1025, bez enkripcije i prijave
+            'host'       => 'localhost',
+            'port'       => 1025,
+            'encryption' => '',   // '', 'tls' (STARTTLS) ili 'ssl'
+            'username'   => '',
+            'password'   => '',
+            'timeout'    => 10,
+        ],
     ],
 
     'session' => [

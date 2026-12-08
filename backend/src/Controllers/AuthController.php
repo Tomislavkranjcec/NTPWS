@@ -123,13 +123,17 @@ final class AuthController
     {
         $user = Auth::require();
         $v = new Validator($request->json());
-        $v->onlyAllowed(['firstName', 'lastName', 'neighborhood']);
+        $v->onlyAllowed(['firstName', 'lastName', 'neighborhood', 'emailNotifications']);
         $first = $v->string('firstName', 'Ime', 2, 60);
         $last = $v->string('lastName', 'Prezime', 2, 60);
         $neighborhood = $v->string('neighborhood', 'Kvart', 0, 100, required: false);
+        $emailNotifications = $v->has('emailNotifications') ? $v->bool('emailNotifications', 'Obavijesti e-poštom') : null;
         $v->throwIfFailed();
 
         $this->users->updateProfile((int) $user['id'], $first, $last, $neighborhood);
+        if ($emailNotifications !== null) {
+            $this->users->setEmailNotifications((int) $user['id'], $emailNotifications);
+        }
         return Response::data(UserRepository::toPublic($this->users->findById((int) $user['id'])));
     }
 

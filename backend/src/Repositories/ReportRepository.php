@@ -28,7 +28,7 @@ final class ReportRepository
     ];
 
     private const SELECT = "SELECT r.*, c.name AS category_name, c.slug AS category_slug, c.color AS category_color,
-                                   c.icon AS category_icon, c.department AS category_department,
+                                   c.icon AS category_icon, c.department AS category_department, c.department_email AS category_department_email,
                                    u.first_name AS author_first, u.last_name AS author_last,
                                    au.first_name AS assignee_first, au.last_name AS assignee_last,
                                    (SELECT COUNT(*) FROM report_comments rc WHERE rc.report_id = r.id AND rc.is_hidden = 0) AS comments_count,
@@ -36,7 +36,7 @@ final class ReportRepository
                                      WHERE ri.report_id = r.id ORDER BY ri.kind = 'prijava' DESC, i.id LIMIT 1) AS thumb
                             FROM reports r
                             JOIN report_categories c ON c.id = r.category_id
-                            JOIN users u ON u.id = r.user_id
+                            LEFT JOIN users u ON u.id = r.user_id
                             LEFT JOIN users au ON au.id = r.assigned_to";
 
     private Database $db;
@@ -124,6 +124,11 @@ final class ReportRepository
             $conditions[] = 'r.user_id = :uid';
             $params['uid'] = (int) $f['userId'];
         }
+        if (!empty($f['department'])) {
+            // usmjeravanje: prijave iz kategorija za koje je nadležna služba referenta
+            $conditions[] = 'c.department = :dep';
+            $params['dep'] = (string) $f['department'];
+        }
         if (!empty($f['assignedTo'])) {
             $conditions[] = 'r.assigned_to = :assigned';
             $params['assigned'] = (int) $f['assignedTo'];
@@ -180,14 +185,21 @@ final class ReportRepository
     public function create(array $d): int
     {
         return $this->db->insert(
-            'INSERT INTO reports (user_id, category_id, title, description, latitude, longitude, address, address_source, priority, is_anonymous)
-             VALUES (:u, :c, :t, :d, :lat, :lng, :addr, :src, :p, :anon)',
+            'INSERT INTO reports (user_id, category_id, title, description, latitude, longitude, address, address_source, priority, is_anonymous,
+                                  reporter_email, reporter_name, reporter_token_hash)
+             VALUES (:u, :c, :t, :d, :lat, :lng, :addr, :src, :p, :anon, :re, :rn, :rt)',
             [
                 'u' => $d['user_id'], 'c' => $d['category_id'], 't' => $d['title'], 'd' => $d['description'],
                 'lat' => $d['latitude'], 'lng' => $d['longitude'], 'addr' => $d['address'], 'src' => $d['address_source'],
                 'p' => $d['priority'], 'anon' => $d['is_anonymous'] ? 1 : 0,
+                're' => $d['reporter_email'] ?? null, 'rn' => $d['reporter_name'] ?? null, 'rt' => $d['reporter_token_hash'] ?? null,
             ]
         );
+    }
+
+    public function setReporterNotify(int $id, bool $notify): void
+    {
+        $this->db->execute('UPDATE reports SET reporter_notify = :n WHERE id = :id', ['n' => $notify ? 1 : 0, 'id' => $id]);
     }
 
     public function update(int $id, array $fields): void
@@ -365,8 +377,17 @@ final class ReportRepository
 
     public static function toPublic(array $r, ?array $viewer = null, bool $staffView = false): array
     {
-        $isOwner = $viewer !== null && (int) $viewer['id'] === (int) $r['user_id'];
+        $isGuest = $r['user_id'] === null;
+        $isOwner = !$isGuest && $viewer !== null && (int) $viewer['id'] === (int) $r['user_id'];
         $showAuthor = !$r['is_anonymous'] || $isOwner || $staffView;
+        if ($isGuest) {
+            // građanin bez računa: javno samo ime koje je sam upisao (ako ga je upisao), e-pošta nikad
+            $author = $showAuthor && !empty($r['reporter_name']) ? ['id' => null, 'name' => $r['reporter_name']] : null;
+        } else {
+            $author = $showAuthor
+                ? ['id' => (int) $r['user_id'], 'name' => trim($r['author_first'] . ' ' . mb_substr((string) $r['author_last'], 0, 1) . '.')]
+                : null;
+        }
         return [
             'id'          => (int) $r['id'],
             'title'       => $r['title'],
@@ -382,10 +403,11 @@ final class ReportRepository
                 'lat' => (float) $r['latitude'], 'lng' => (float) $r['longitude'],
                 'address' => $r['address'], 'addressSource' => $r['address_source'],
             ],
-            'author'      => $showAuthor
-                ? ['id' => (int) $r['user_id'], 'name' => trim($r['author_first'] . ' ' . mb_substr((string) $r['author_last'], 0, 1) . '.')]
-                : null,
+            'author'      => $author,
             'isAnonymous' => (bool) $r['is_anonymous'],
+            'isGuest'     => $isGuest,
+            // kontakt građanina bez računa vidi samo služba
+            'reporterEmail' => $staffView && $isGuest ? $r['reporter_email'] : null,
             'isOwner'     => $isOwner,
             'assignedTo'  => $staffView && $r['assigned_to'] ? ['id' => (int) $r['assigned_to'], 'name' => trim($r['assignee_first'] . ' ' . $r['assignee_last'])] : null,
             'duplicateOf' => $r['duplicate_of'] ? (int) $r['duplicate_of'] : null,

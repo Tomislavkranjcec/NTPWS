@@ -8,6 +8,9 @@ backend/storage/uploads/*
 !backend/storage/uploads/.gitkeep
 backend/storage/logs/*
 !backend/storage/logs/.gitkeep
+# poslane poruke u razvoju (sadrže adrese e-pošte)
+backend/storage/mail/*
+!backend/storage/mail/.gitkeep
 
 # Build frontenda
 backend/public/dist/

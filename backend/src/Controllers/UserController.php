@@ -58,12 +58,14 @@ final class UserController
         $target = $this->users->findById($id) ?? throw HttpException::notFound('Korisnik ne postoji.');
 
         $v = new Validator($request->json());
-        $v->onlyAllowed(['roleId', 'isActive']);
+        $v->onlyAllowed(['roleId', 'isActive', 'department']);
         $roleId = $v->has('roleId') ? $v->int('roleId', 'Uloga', 1, 255) : null;
         $isActive = $v->has('isActive') ? $v->bool('isActive', 'Aktivan') : null;
+        $hasDepartment = $v->has('department');
+        $department = $hasDepartment ? ($v->string('department', 'Služba', 0, 120, required: false) ?? '') : null;
         $v->throwIfFailed();
 
-        if ($roleId === null && $isActive === null) {
+        if ($roleId === null && $isActive === null && !$hasDepartment) {
             throw HttpException::badRequest('Nema polja za izmjenu.');
         }
         $role = null;
@@ -76,7 +78,11 @@ final class UserController
             throw HttpException::conflict('Ne možete deaktivirati vlastiti račun niti sebi ukloniti administratorsku ulogu.');
         }
 
-        Database::get()->transaction(function () use ($target, $role, $isActive, $id): void {
+        Database::get()->transaction(function () use ($target, $role, $isActive, $id, $hasDepartment, $department): void {
+            if ($hasDepartment && ($department ?: null) !== ($target['department'] ?? null)) {
+                $this->users->setDepartment($id, $department);
+                ActivityLog::record('user.department', 'user', $id, "{$target['email']}: " . ($department ?: '—'));
+            }
             $removesAdmin = $target['role'] === 'administrator' && $target['is_active']
                 && (($role !== null && $role['code'] !== 'administrator') || $isActive === false);
             if ($removesAdmin && $this->users->countActiveAdmins() <= 1) {

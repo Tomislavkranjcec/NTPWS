@@ -45,17 +45,20 @@ final class ReportCategoryRepository
     public function create(array $d): int
     {
         return $this->db->insert(
-            'INSERT INTO report_categories (name, slug, description, color, icon, department, is_active)
-             VALUES (:n, :s, :d, :c, :i, :dep, :a)',
-            ['n' => $d['name'], 's' => $d['slug'], 'd' => $d['description'], 'c' => $d['color'], 'i' => $d['icon'], 'dep' => $d['department'], 'a' => $d['is_active'] ? 1 : 0]
+            'INSERT INTO report_categories (name, slug, description, color, icon, department, department_email, is_active)
+             VALUES (:n, :s, :d, :c, :i, :dep, :dmail, :a)',
+            ['n' => $d['name'], 's' => $d['slug'], 'd' => $d['description'], 'c' => $d['color'], 'i' => $d['icon'], 'dep' => $d['department'],
+             'dmail' => $d['department_email'], 'a' => $d['is_active'] ? 1 : 0]
         );
     }
 
     public function update(int $id, array $d): void
     {
         $this->db->execute(
-            'UPDATE report_categories SET name = :n, slug = :s, description = :d, color = :c, icon = :i, department = :dep, is_active = :a WHERE id = :id',
-            ['n' => $d['name'], 's' => $d['slug'], 'd' => $d['description'], 'c' => $d['color'], 'i' => $d['icon'], 'dep' => $d['department'], 'a' => $d['is_active'] ? 1 : 0, 'id' => $id]
+            'UPDATE report_categories SET name = :n, slug = :s, description = :d, color = :c, icon = :i, department = :dep,
+                    department_email = :dmail, is_active = :a WHERE id = :id',
+            ['n' => $d['name'], 's' => $d['slug'], 'd' => $d['description'], 'c' => $d['color'], 'i' => $d['icon'], 'dep' => $d['department'],
+             'dmail' => $d['department_email'], 'a' => $d['is_active'] ? 1 : 0, 'id' => $id]
         );
     }
 
@@ -69,7 +72,8 @@ final class ReportCategoryRepository
         $this->db->execute('DELETE FROM report_categories WHERE id = :id', ['id' => $id]);
     }
 
-    public static function toPublic(array $c): array
+    /** Adresa službe vidljiva je samo administratoru ($withPrivate). */
+    public static function toPublic(array $c, bool $withPrivate = false): array
     {
         $out = [
             'id'          => (int) $c['id'],
@@ -81,6 +85,9 @@ final class ReportCategoryRepository
             'department'  => $c['department'],
             'isActive'    => (bool) $c['is_active'],
         ];
+        if ($withPrivate) {
+            $out['departmentEmail'] = $c['department_email'] ?? null;
+        }
         if (array_key_exists('reports_count', $c)) {
             $out['reportsCount'] = (int) $c['reports_count'];
             $out['openCount'] = (int) $c['open_count'];

@@ -67,6 +67,7 @@ $router->post($v . '/prijave/{id}/glas', [ReportController::class, 'vote']);
 $router->delete($v . '/prijave/{id}/glas', [ReportController::class, 'unvote']);
 $router->post($v . '/prijave/{id}/pracenje', [ReportController::class, 'follow']);
 $router->delete($v . '/prijave/{id}/pracenje', [ReportController::class, 'unfollow']);
+$router->post($v . '/prijave/{id}/odjava-obavijesti', [ReportController::class, 'unsubscribe']);
 $router->get($v . '/prijave/{id}/komentari', [CommentController::class, 'index']);
 $router->post($v . '/prijave/{id}/komentari', [CommentController::class, 'store']);
 $router->patch($v . '/komentari/{id}', [CommentController::class, 'moderate']);

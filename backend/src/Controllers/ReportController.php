@@ -18,6 +18,7 @@ use App\Repositories\UserRepository;
 use App\Services\ActivityLog;
 use App\Services\ImageStorage;
 use App\Services\Notifier;
+use App\Services\ReportMailer;
 use App\Support\JsonSchemaValidator;
 use App\Support\Paginator;
 
@@ -124,11 +125,23 @@ final class ReportController
     // Stvaranje i izmjena
     // =====================================================================
 
-    /** POST /api/v1/prijave */
+    /** Koliko dugo nakon slanja građanin bez računa smije dodati fotografije (token iz odgovora). */
+    private const GUEST_UPLOAD_WINDOW = 7200;
+
+    /**
+     * POST /api/v1/prijave
+     * Prijavljeni korisnik ili građanin bez računa (tada su obavezni reporterEmail i, neobavezno, reporterName).
+     */
     public function store(Request $request): Response
     {
-        $user = Auth::requirePermission('reports.create');
-        RateLimiter::hit('report.create', (string) $user['id'], 10, 3600);
+        $user = Auth::user();
+        if ($user !== null) {
+            $user = Auth::requirePermission('reports.create');
+            RateLimiter::hit('report.create', (string) $user['id'], 10, 3600);
+        } else {
+            // bez računa: strože ograničenje po IP adresi (zaštita od neželjenih prijava)
+            RateLimiter::hit('report.create.guest', $request->ip(), 5, 3600);
+        }
 
         $schemaErrors = JsonSchemaValidator::validateFile($request->jsonRaw(), dirname(__DIR__, 2) . '/schemas/report.create.schema.json');
         if ($schemaErrors !== []) {
@@ -145,26 +158,67 @@ final class ReportController
         $address = $v->string('address', 'Adresa', 0, 255, required: false);
         $addressSource = $v->in('addressSource', 'Izvor adrese', ['geocoder', 'manual'], required: false);
         $anonymous = $v->bool('isAnonymous', 'Anonimno');
+        $reporterEmail = null;
+        $reporterName = null;
+        if ($user === null) {
+            $reporterEmail = $v->email('reporterEmail', 'E-pošta');
+            $reporterName = $v->string('reporterName', 'Ime', 0, 80, required: false) ?: null;
+        } elseif ($v->has('reporterEmail') || $v->has('reporterName')) {
+            $v->addError('reporterEmail', 'Prijavljeni korisnik ne šalje kontakt – obavijesti stižu na e-poštu računa.');
+        }
         $category = $categoryId ? (new ReportCategoryRepository())->find($categoryId) : null;
         if ($categoryId && ($category === null || !$category['is_active'])) {
             $v->addError('categoryId', 'Odabrana kategorija ne postoji ili nije aktivna.');
         }
         $v->throwIfFailed();
 
-        $id = Database::get()->transaction(function () use ($user, $title, $description, $categoryId, $lat, $lng, $address, $addressSource, $anonymous): int {
+        // token za fotografije i odjavu obavijesti – u bazi samo njegov sažetak
+        $guestToken = $user === null ? bin2hex(random_bytes(16)) : null;
+
+        $id = Database::get()->transaction(function () use ($user, $title, $description, $categoryId, $lat, $lng, $address, $addressSource, $anonymous, $reporterEmail, $reporterName, $guestToken): int {
             $id = $this->reports->create([
-                'user_id' => (int) $user['id'], 'category_id' => $categoryId, 'title' => $title, 'description' => $description,
+                'user_id' => $user ? (int) $user['id'] : null, 'category_id' => $categoryId, 'title' => $title, 'description' => $description,
                 'latitude' => round($lat, 6), 'longitude' => round($lng, 6),
                 'address' => $address, 'address_source' => $address ? ($addressSource ?? 'manual') : null,
                 'priority' => 'srednja', 'is_anonymous' => $anonymous,
+                'reporter_email' => $reporterEmail, 'reporter_name' => $reporterName,
+                'reporter_token_hash' => $guestToken ? hash('sha256', $guestToken) : null,
             ]);
-            $this->reports->addHistory($id, null, 'nova', 'Prijava je zaprimljena.', (int) $user['id']);
-            $this->reports->follow($id, (int) $user['id']);
-            (new UserRepository())->addPoints((int) $user['id'], self::POINTS_CREATE);
+            $this->reports->addHistory($id, null, 'nova', 'Prijava je zaprimljena.', $user ? (int) $user['id'] : null);
+            if ($user) {
+                $this->reports->follow($id, (int) $user['id']);
+                (new UserRepository())->addPoints((int) $user['id'], self::POINTS_CREATE);
+            }
             return $id;
         });
 
-        return Response::created(ReportRepository::toPublic($this->reports->find($id), $user, false));
+        // nakon spremanja: usmjeravanje službi i potvrda građaninu (pogreška slanja ne poništava prijavu)
+        $row = $this->reports->find($id);
+        Notifier::department((string) $row['category_department'], $id, 'Nova prijava za vašu službu: „' . $row['title'] . '”.');
+        ReportMailer::newForDepartment($row, $row['category_department_email'] ?? null);
+        $confirmTo = $user ? (!empty($user['email_notifications']) ? (string) $user['email'] : null) : $reporterEmail;
+        if ($confirmTo !== null) {
+            ReportMailer::confirmation($row, $confirmTo);
+        }
+
+        $data = ReportRepository::toPublic($row, $user, false);
+        if ($guestToken !== null) {
+            $data['guestToken'] = $guestToken; // vraća se samo jednom, za prijenos fotografija
+        }
+        return Response::created($data);
+    }
+
+    /** POST /api/v1/prijave/{id}/odjava-obavijesti {potpis} – građanin bez računa isključuje obavijesti e-poštom */
+    public function unsubscribe(Request $request): Response
+    {
+        $row = $this->find($request->intParam('id'));
+        $sent = (string) ($request->json()['potpis'] ?? '');
+        $expected = ReportMailer::unsubscribeSignature($row);
+        if ($expected === null || $sent === '' || !hash_equals($expected, $sent)) {
+            throw HttpException::forbidden('Poveznica za odjavu nije ispravna.');
+        }
+        $this->reports->setReporterNotify((int) $row['id'], false);
+        return Response::data(['unsubscribed' => true, 'id' => (int) $row['id']]);
     }
 
     /**
@@ -249,7 +303,7 @@ final class ReportController
 
         $id = (int) $row['id'];
         // Više povezanih zapisa (prijava, povijest, obavijesti, bodovi) mijenja se zajedno -> transakcija
-        Database::get()->transaction(function () use ($id, $row, $fields, $newStatus, $note, $duplicateOf, $user): void {
+        $change = Database::get()->transaction(function () use ($id, $row, $fields, $newStatus, $note, $duplicateOf, $user): ?array {
             if ($duplicateOf !== null) {
                 $fields['duplicate_of'] = $duplicateOf;
                 $newStatus = 'odbijena';
@@ -271,16 +325,22 @@ final class ReportController
                 $this->reports->addHistory($id, $row['status'], $newStatus, $note, (int) $user['id']);
                 $label = ReportRepository::STATUS_LABELS[$newStatus];
                 Notifier::reportFollowers($id, 'status', "Prijava „{$row['title']}” sada ima status: {$label}.", (int) $user['id']);
-                if ($newStatus === 'rijesena' && $row['resolved_at'] === null) {
+                if ($newStatus === 'rijesena' && $row['resolved_at'] === null && $row['user_id'] !== null) {
                     (new UserRepository())->addPoints((int) $row['user_id'], self::POINTS_RESOLVED);
                 }
                 ActivityLog::record('report.status', 'report', $id, "{$row['status']} -> {$newStatus}" . ($note ? ": {$note}" : ''));
             } elseif (isset($fields['priority']) || array_key_exists('assigned_to', $fields)) {
                 ActivityLog::record('report.update', 'report', $id, json_encode(array_intersect_key($fields, ['priority' => 1, 'assigned_to' => 1]), JSON_UNESCAPED_UNICODE));
             }
+            return $statusChanged ? ['status' => $newStatus, 'note' => $note] : null;
         });
 
-        return Response::data(ReportRepository::toPublic($this->reports->find($id), $user, $staff));
+        $fresh = $this->reports->find($id);
+        if ($change !== null) {
+            // svaka promjena statusa javlja se e-poštom – građanin ne mora ništa provjeravati
+            ReportMailer::statusChanged($fresh, $change['status'], $change['note'], (int) $user['id']);
+        }
+        return Response::data(ReportRepository::toPublic($fresh, $user, $staff));
     }
 
     /** DELETE /api/v1/prijave/{id} */
@@ -311,14 +371,25 @@ final class ReportController
     /** POST /api/v1/prijave/{id}/slike (multipart: images[] ili image, kind=prijava|rjesenje) */
     public function uploadImages(Request $request): Response
     {
-        $user = Auth::require();
         $row = $this->find($request->intParam('id'));
+        $user = Auth::user();
         $kind = (string) $request->post('kind', 'prijava');
         if (!in_array($kind, ['prijava', 'rjesenje'], true)) {
             throw HttpException::validation(['kind' => 'Vrsta slike mora biti „prijava” ili „rjesenje”.']);
         }
+        if ($user === null) {
+            // građanin bez računa: token iz odgovora na slanje, samo za vlastitu novu prijavu i kratko nakon slanja
+            $token = (string) ($request->header('x-report-token') ?? '');
+            $valid = $row['user_id'] === null && $row['reporter_token_hash'] !== null && $token !== ''
+                && hash_equals((string) $row['reporter_token_hash'], hash('sha256', $token))
+                && $row['status'] === 'nova' && $kind === 'prijava'
+                && strtotime((string) $row['created_at']) + self::GUEST_UPLOAD_WINDOW >= time();
+            if (!$valid) {
+                throw HttpException::unauthorized();
+            }
+        }
         $staff = Permissions::allows($user, 'reports.manage');
-        $isOwner = (int) $row['user_id'] === (int) $user['id'];
+        $isOwner = $user === null || ($row['user_id'] !== null && (int) $row['user_id'] === (int) $user['id']);
         if ($kind === 'rjesenje' && !$staff) {
             throw HttpException::forbidden('Fotografije rješenja dodaju komunalni referenti.');
         }
@@ -339,7 +410,7 @@ final class ReportController
         $stored = [];
         try {
             foreach ($files as $i => $file) {
-                $stored[] = $storage->store($file, (int) $user['id'], "images.{$i}");
+                $stored[] = $storage->store($file, $user ? (int) $user['id'] : null, "images.{$i}");
             }
             Database::get()->transaction(function () use ($row, $stored, $kind): void {
                 foreach ($stored as $image) {
@@ -353,7 +424,7 @@ final class ReportController
             throw $e;
         }
         if ($kind === 'rjesenje') {
-            Notifier::reportFollowers((int) $row['id'], 'photo', "Dodana je fotografija rješenja za „{$row['title']}”.", (int) $user['id']);
+            Notifier::reportFollowers((int) $row['id'], 'photo', "Dodana je fotografija rješenja za „{$row['title']}”.", $user ? (int) $user['id'] : null);
         }
         return Response::created(array_map(static fn (array $i) => [
             'id' => (int) $i['id'], 'url' => ImageStorage::url($i['stored_name']), 'kind' => $kind,
@@ -386,7 +457,7 @@ final class ReportController
     {
         $user = Auth::require();
         $row = $this->find($request->intParam('id'));
-        if ((int) $row['user_id'] === (int) $user['id']) {
+        if ($row['user_id'] !== null && (int) $row['user_id'] === (int) $user['id']) {
             throw HttpException::conflict('Ne možete glasati za vlastitu prijavu.');
         }
         if (!in_array($row['status'], ReportRepository::OPEN_STATUSES, true)) {
@@ -445,7 +516,7 @@ final class ReportController
 
     private function canEditContent(array $row, ?array $user): bool
     {
-        return $user !== null && (int) $row['user_id'] === (int) $user['id'] && $row['status'] === 'nova';
+        return $user !== null && $row['user_id'] !== null && (int) $row['user_id'] === (int) $user['id'] && $row['status'] === 'nova';
     }
 
     private function canDelete(array $row, ?array $user): bool
@@ -467,6 +538,13 @@ final class ReportController
         ];
         if ($request->query('moje') === '1') {
             $filters['userId'] = (int) Auth::require()['id'];
+        }
+        if ($request->query('sluzba') === 'moja') {
+            $officer = Auth::requirePermission('reports.manage');
+            if (empty($officer['department'])) {
+                throw HttpException::validation(['sluzba' => 'Vašem računu nije dodijeljena služba. Administrator je dodjeljuje u popisu korisnika.']);
+            }
+            $filters['department'] = (string) $officer['department'];
         }
         if ($request->query('dodijeljene') === '1') {
             $filters['assignedTo'] = (int) Auth::requirePermission('reports.manage')['id'];

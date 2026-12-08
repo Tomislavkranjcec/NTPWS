@@ -30,6 +30,15 @@ final class AdminController
                 // prijave starije od 7 dana koje još nisu riješene
                 'overdue'    => (int) $db->fetchValue("SELECT COUNT(*) FROM reports WHERE status IN ('nova','potvrdena','u_tijeku') AND created_at < DATE_SUB(NOW(), INTERVAL 7 DAY)"),
             ];
+            // usmjeravanje: otvorene prijave iz kategorija za koje je nadležna služba referenta
+            if (!empty($user['department'])) {
+                $data['reports']['department'] = $user['department'];
+                $data['reports']['myDepartment'] = (int) $db->fetchValue(
+                    "SELECT COUNT(*) FROM reports r JOIN report_categories c ON c.id = r.category_id
+                     WHERE c.department = :d AND r.status IN ('nova','potvrdena','u_tijeku')",
+                    ['d' => $user['department']]
+                );
+            }
         }
         if (Permissions::allows($user, 'news.edit_own')) {
             $authorId = Permissions::allows($user, 'news.edit_any') ? null : (int) $user['id'];
@@ -50,11 +59,12 @@ final class AdminController
     {
         Auth::requirePermission('reports.manage');
         $rows = Database::get()->fetchAll(
-            "SELECT u.id, u.first_name, u.last_name, r.code AS role FROM users u JOIN roles r ON r.id = u.role_id
+            "SELECT u.id, u.first_name, u.last_name, u.department, r.code AS role FROM users u JOIN roles r ON r.id = u.role_id
              WHERE u.is_active = 1 AND r.code IN ('referent','administrator') ORDER BY u.last_name, u.first_name"
         );
         return Response::data(array_map(static fn (array $u) => [
             'id' => (int) $u['id'], 'name' => trim($u['first_name'] . ' ' . $u['last_name']), 'role' => $u['role'],
+            'department' => $u['department'],
         ], $rows));
     }
 
