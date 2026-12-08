@@ -4,6 +4,7 @@
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS schema_migrations;
 DROP TABLE IF EXISTS rate_limits;
 DROP TABLE IF EXISTS activity_log;
 DROP TABLE IF EXISTS geocode_cache;
@@ -43,6 +44,10 @@ CREATE TABLE users (
     first_name     VARCHAR(60)  NOT NULL,
     last_name      VARCHAR(60)  NOT NULL,
     neighborhood   VARCHAR(100) NULL,
+    -- služba kojoj pripada komunalni referent (usporedba s report_categories.department)
+    department     VARCHAR(120) NULL,
+    -- želi li korisnik obavijesti e-poštom o prijavama koje prati
+    email_notifications TINYINT(1) NOT NULL DEFAULT 1,
     is_active      TINYINT(1)   NOT NULL DEFAULT 1,
     points         INT UNSIGNED NOT NULL DEFAULT 0,
     created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -131,6 +136,8 @@ CREATE TABLE report_categories (
     color       CHAR(7)      NOT NULL DEFAULT '#3b82f6',
     icon        VARCHAR(8)   NOT NULL DEFAULT '📍',
     department  VARCHAR(120) NOT NULL DEFAULT '',
+    -- adresa službe na koju stiže svaka nova prijava iz ove kategorije
+    department_email VARCHAR(190) NULL,
     is_active   TINYINT(1)   NOT NULL DEFAULT 1,
     created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -139,9 +146,10 @@ CREATE TABLE report_categories (
     UNIQUE KEY uq_report_categories_slug (slug)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Prijavu može poslati registrirani korisnik (user_id) ili građanin bez računa (reporter_email).
 CREATE TABLE reports (
     id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
-    user_id        INT UNSIGNED NOT NULL,
+    user_id        INT UNSIGNED NULL,
     category_id    SMALLINT UNSIGNED NOT NULL,
     assigned_to    INT UNSIGNED NULL,
     duplicate_of   INT UNSIGNED NULL,
@@ -154,6 +162,11 @@ CREATE TABLE reports (
     status         ENUM('nova','potvrdena','u_tijeku','rijesena','odbijena') NOT NULL DEFAULT 'nova',
     priority       ENUM('niska','srednja','visoka','hitna') NOT NULL DEFAULT 'srednja',
     is_anonymous   TINYINT(1) NOT NULL DEFAULT 0,
+    -- prijava bez računa: kontakt za potvrdu i obavijesti; token (sha256) za fotografije i odjavu obavijesti
+    reporter_email VARCHAR(190) NULL,
+    reporter_name  VARCHAR(80)  NULL,
+    reporter_token_hash CHAR(64) NULL,
+    reporter_notify TINYINT(1) NOT NULL DEFAULT 1,
     votes_count    INT UNSIGNED NOT NULL DEFAULT 0,
     created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -293,4 +306,11 @@ CREATE TABLE rate_limits (
     window_start DATETIME NOT NULL,
     hits         INT UNSIGNED NOT NULL DEFAULT 0,
     PRIMARY KEY (bucket)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Evidencija primijenjenih migracija (bin/migrate.php). Nova instalacija ih sve označi primijenjenima.
+CREATE TABLE schema_migrations (
+    name       VARCHAR(190) NOT NULL,
+    applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

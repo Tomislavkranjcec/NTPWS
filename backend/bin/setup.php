@@ -42,6 +42,11 @@ foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
     $pdo->exec($statement);
 }
 echo "✔ Tablice su izrađene u bazi '{$dbName}'.\n";
+// shema već sadrži sve migracije – označi ih primijenjenima
+$markMigration = $pdo->prepare('INSERT INTO schema_migrations (name) VALUES (?)');
+foreach (glob(__DIR__ . '/../database/migrations/*.sql') ?: [] as $migrationFile) {
+    $markMigration->execute([basename($migrationFile)]);
+}
 
 // 3) uloge (potrebne i bez testnih podataka)
 $roles = [
@@ -160,17 +165,18 @@ echo '✔ Vijesti: ' . count($news) . " (objavljene, nacrt, povučena, zakazana)
 
 // --- kategorije prijava
 $reportCats = [
-    ['Ceste i nogostupi', 'ceste-i-nogostupi', 'Rupe, oštećeni rubnjaci, ulegnuća.', '#ef4444', '🕳️', 'Gradski ured za promet'],
-    ['Javna rasvjeta', 'javna-rasvjeta', 'Neispravne ili oštećene svjetiljke.', '#f59e0b', '💡', 'Gradska plinara – rasvjeta'],
-    ['Otpad i čistoća', 'otpad-i-cistoca', 'Divlja odlagališta, prepuni kontejneri.', '#10b981', '🗑️', 'Čistoća'],
-    ['Zelene površine', 'zelene-povrsine', 'Parkovi, drveće, travnjaci.', '#22c55e', '🌳', 'Zrinjevac'],
-    ['Prometna signalizacija', 'prometna-signalizacija', 'Znakovi, semafori, oznake na kolniku.', '#3b82f6', '🚦', 'Gradski ured za promet'],
-    ['Vodovod i odvodnja', 'vodovod-i-odvodnja', 'Puknuća, začepljene šahte, poplave.', '#06b6d4', '🚰', 'Vodoopskrba i odvodnja'],
-    ['Vandalizam i grafiti', 'vandalizam-i-grafiti', 'Oštećena javna imovina.', '#a855f7', '🎨', 'Komunalno redarstvo'],
-    ['Dječja igrališta', 'djecja-igralista', 'Oštećene sprave, sigurnost igrališta.', '#ec4899', '🛝', 'Zrinjevac'],
-    ['Ostalo', 'ostalo', 'Problemi koji ne pripadaju drugim kategorijama.', '#64748b', '📍', 'Gradska uprava'],
+    // naziv, slug, opis, boja, ikona (iz seta ikona sučelja), nadležna služba, adresa službe (izmišljena, domena .test)
+    ['Ceste i nogostupi', 'ceste-i-nogostupi', 'Rupe, oštećeni rubnjaci, ulegnuća.', '#ef4444', 'road', 'Gradski ured za promet', 'promet@kvartfix.test'],
+    ['Javna rasvjeta', 'javna-rasvjeta', 'Neispravne ili oštećene svjetiljke.', '#f59e0b', 'lamp', 'Gradska plinara – rasvjeta', 'rasvjeta@kvartfix.test'],
+    ['Otpad i čistoća', 'otpad-i-cistoca', 'Divlja odlagališta, prepuni kontejneri.', '#10b981', 'bin', 'Čistoća', 'cistoca@kvartfix.test'],
+    ['Zelene površine', 'zelene-povrsine', 'Parkovi, drveće, travnjaci.', '#22c55e', 'tree', 'Zrinjevac', 'zrinjevac@kvartfix.test'],
+    ['Prometna signalizacija', 'prometna-signalizacija', 'Znakovi, semafori, oznake na kolniku.', '#3b82f6', 'sign', 'Gradski ured za promet', 'promet@kvartfix.test'],
+    ['Vodovod i odvodnja', 'vodovod-i-odvodnja', 'Puknuća, začepljene šahte, poplave.', '#06b6d4', 'drop', 'Vodoopskrba i odvodnja', 'vodovod@kvartfix.test'],
+    ['Vandalizam i grafiti', 'vandalizam-i-grafiti', 'Oštećena javna imovina.', '#a855f7', 'spray', 'Komunalno redarstvo', 'redarstvo@kvartfix.test'],
+    ['Dječja igrališta', 'djecja-igralista', 'Oštećene sprave, sigurnost igrališta.', '#ec4899', 'swing', 'Zrinjevac', 'zrinjevac@kvartfix.test'],
+    ['Ostalo', 'ostalo', 'Problemi koji ne pripadaju drugim kategorijama.', '#64748b', 'dots', 'Gradska uprava', 'uprava@kvartfix.test'],
 ];
-$stmt = $pdo->prepare('INSERT INTO report_categories (name, slug, description, color, icon, department) VALUES (?, ?, ?, ?, ?, ?)');
+$stmt = $pdo->prepare('INSERT INTO report_categories (name, slug, description, color, icon, department, department_email) VALUES (?, ?, ?, ?, ?, ?, ?)');
 foreach ($reportCats as $c) {
     $stmt->execute($c);
 }
@@ -212,6 +218,11 @@ $scenarios = [
     ['rijesena', 'srednja', 30, 48], ['nova', 'visoka', 1, null], ['u_tijeku', 'visoka', 11, null],
     ['nova', 'niska', 6, null],
 ];
+
+// usmjeravanje: referent pripada službi; nova prijava iz njezinih kategorija stiže njemu
+$setDepartment = $pdo->prepare('UPDATE users SET department = ? WHERE email = ?');
+$setDepartment->execute(['Gradski ured za promet', 'referent@kvartfix.test']);
+$setDepartment->execute(['Zrinjevac', 'referent2@kvartfix.test']);
 
 $officerId = $userId['referent@kvartfix.test'];
 $officer2 = $userId['referent2@kvartfix.test'];
