@@ -112,7 +112,7 @@ export function AdminNewsCategories() {
 export function AdminReportCategories() {
   const toast = useToast()
   const { data, loading, error, reload } = useApi('/kategorije-prijava?sve=1')
-  const empty = { name: '', description: '', color: '#1f6b46', icon: 'dots', department: '', isActive: true }
+  const empty = { name: '', description: '', color: '#1f6b46', icon: 'dots', department: '', departmentEmail: '', isActive: true }
   const [form, setForm] = useState(empty)
   const [editing, setEditing] = useState(null)
   const [errors, setErrors] = useState({})
@@ -159,6 +159,7 @@ export function AdminReportCategories() {
       <form className="card pad grid grid-3 tight" onSubmit={save}>
         <Field label="Naziv" name="rn" error={errors.name} required><input id="rn" value={form.name} maxLength={80} onChange={set('name')} /></Field>
         <Field label="Nadležna služba" name="rd" error={errors.department}><input id="rd" value={form.department} maxLength={120} onChange={set('department')} /></Field>
+        <Field label="E-pošta službe" name="rde" error={errors.departmentEmail} hint="Nova prijava iz ove kategorije stiže na ovu adresu."><input id="rde" type="email" value={form.departmentEmail ?? ''} maxLength={190} onChange={set('departmentEmail')} /></Field>
         <Field label="Opis" name="rds" error={errors.description}><input id="rds" value={form.description} maxLength={255} onChange={set('description')} /></Field>
         <div className={`field ${errors.icon ? 'has-error' : ''}`}>
           <span className="field-label" id="ri-label">Ikona</span>
@@ -192,11 +193,11 @@ export function AdminReportCategories() {
                 <tr key={c.id} className={c.isActive ? '' : 'muted-row'}>
                   <td><span className="cat-swatch" style={{ '--c': c.color }}><Icon name={categoryIconName(c)} size={18} /></span></td>
                   <td><strong>{c.name}</strong><small className="muted block">{c.description}</small></td>
-                  <td>{c.department}</td>
+                  <td>{c.department}{c.departmentEmail && <small className="muted block">{c.departmentEmail}</small>}</td>
                   <td>{c.reportsCount} ({c.openCount})</td>
                   <td>{c.isActive ? 'Aktivna' : 'Neaktivna'}</td>
                   <td className="actions">
-                    <button className="btn btn-sm btn-ghost" onClick={() => { setEditing(c.id); setForm({ name: c.name, description: c.description, color: c.color, icon: categoryIconName(c), department: c.department, isActive: c.isActive }) }}>Uredi</button>
+                    <button className="btn btn-sm btn-ghost" onClick={() => { setEditing(c.id); setForm({ name: c.name, description: c.description, color: c.color, icon: categoryIconName(c), department: c.department, departmentEmail: c.departmentEmail ?? '', isActive: c.isActive }) }}>Uredi</button>
                     <button className="btn btn-sm btn-outline" onClick={() => toggle(c)}>{c.isActive ? 'Deaktiviraj' : 'Aktiviraj'}</button>
                     <button className="btn btn-sm btn-danger" onClick={() => remove(c)}>Obriši</button>
                   </td>
@@ -223,6 +224,8 @@ export function AdminUsers() {
   const page = Number(params.get('page') ?? 1)
   const [search, setSearch] = useState(q)
   const roles = useApi('/uloge')
+  const cats = useApi('/kategorije-prijava?sve=1')
+  const departments = [...new Set((cats.data ?? []).map((c) => c.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'hr'))
   const { data, meta, loading, error, reload, setData } = useApi('/korisnici' + qs({ q, uloga: role, aktivan: active, page }))
 
   const patch = async (u, body, msg) => {
@@ -263,7 +266,7 @@ export function AdminUsers() {
       {data?.length > 0 && (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Korisnik</th><th>Uloga</th><th>Status</th><th>Registriran</th><th>Zadnja prijava</th><th>Radnje</th></tr></thead>
+            <thead><tr><th>Korisnik</th><th>Uloga</th><th>Služba</th><th>Status</th><th>Registriran</th><th>Zadnja prijava</th><th>Radnje</th></tr></thead>
             <tbody>
               {data.map((u) => (
                 <tr key={u.id} className={u.isActive ? '' : 'muted-row'}>
@@ -273,6 +276,17 @@ export function AdminUsers() {
                     <select id={`role-${u.id}`} value={u.roleId} disabled={u.id === me.id} onChange={(e) => patch(u, { roleId: Number(e.target.value) }, `Uloga korisnika ${u.firstName} je promijenjena.`)}>
                       {roles.data?.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                     </select>
+                  </td>
+                  <td>
+                    {u.role === 'referent' ? (
+                      <>
+                        <label className="sr-only" htmlFor={`dep-${u.id}`}>Služba za {u.email}</label>
+                        <select id={`dep-${u.id}`} value={u.department ?? ''} onChange={(e) => patch(u, { department: e.target.value }, e.target.value ? `${u.firstName} sada prima prijave službe „${e.target.value}”.` : `${u.firstName} više nije dodijeljen službi.`)}>
+                          <option value="">— bez službe —</option>
+                          {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+                        </select>
+                      </>
+                    ) : <span className="muted">—</span>}
                   </td>
                   <td>{u.isActive ? <span className="badge" style={{ '--c': 'var(--st-rijesena)' }}>Aktivan</span> : <span className="badge" style={{ '--c': 'var(--muted)' }}>Deaktiviran</span>}</td>
                   <td><small>{formatDateTime(u.createdAt)}</small></td>
@@ -302,13 +316,16 @@ export function AdminUsers() {
 // ========================================================================
 export function AdminReports() {
   const [params, update] = useQueryState()
+  const { user: me } = useAuth()
   const f = {
     status: params.get('status') ?? 'otvorene', prioritet: params.get('prioritet') ?? '', kategorija: params.get('kategorija') ?? '',
     dodijeljene: params.get('dodijeljene') ?? '', sort: params.get('sort') ?? 'priority', q: params.get('q') ?? '',
+    // referent sa službom zadano vidi prijave svoje službe
+    sluzba: params.get('sluzba') ?? (me?.department ? 'moja' : 'sve'),
   }
   const page = Number(params.get('page') ?? 1)
   const categories = useApi('/kategorije-prijava?sve=1')
-  const { data, meta, loading, error, reload } = useApi('/prijave' + qs({ ...f, status: f.status === 'sve' ? '' : f.status, page, perPage: 20 }))
+  const { data, meta, loading, error, reload } = useApi('/prijave' + qs({ ...f, status: f.status === 'sve' ? '' : f.status, sluzba: f.sluzba === 'moja' ? 'moja' : '', page, perPage: 20 }))
 
   return (
     <>
@@ -342,6 +359,9 @@ export function AdminReports() {
               <option value="newest">Najnovije</option>
             </select>
           </label>
+          {me?.department && (
+            <label className="check"><input type="checkbox" checked={f.sluzba === 'moja'} onChange={(e) => update({ sluzba: e.target.checked ? 'moja' : 'sve' })} /> Samo moja služba <small className="muted">({me.department})</small></label>
+          )}
           <label className="check"><input type="checkbox" checked={f.dodijeljene === '1'} onChange={(e) => update({ dodijeljene: e.target.checked ? '1' : '' })} /> Dodijeljene meni</label>
         </div>
       </div>

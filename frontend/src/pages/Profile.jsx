@@ -70,7 +70,7 @@ function MyNotifications() {
 function ProfileForm() {
   const { user, setUser } = useAuth()
   const toast = useToast()
-  const [form, setForm] = useState({ firstName: user.firstName, lastName: user.lastName, neighborhood: user.neighborhood ?? '' })
+  const [form, setForm] = useState({ firstName: user.firstName, lastName: user.lastName, neighborhood: user.neighborhood ?? '', emailNotifications: user.emailNotifications ?? true })
   const [errors, setErrors] = useState({})
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -99,6 +99,11 @@ function ProfileForm() {
       <Field label="Prezime" name="pf-last" error={errors.lastName} required><input id="pf-last" value={form.lastName} maxLength={60} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
       <Field label="Kvart" name="pf-hood" error={errors.neighborhood}><input id="pf-hood" value={form.neighborhood} maxLength={100} onChange={(e) => setForm({ ...form, neighborhood: e.target.value })} /></Field>
       <Field label="E-mail" name="pf-email" hint="E-mail adresa ne može se promijeniti."><input id="pf-email" value={user.email} disabled /></Field>
+      <label className="check profile-check">
+        <input type="checkbox" checked={form.emailNotifications} onChange={(e) => setForm({ ...form, emailNotifications: e.target.checked })} />
+        Obavijesti e-poštom
+        <small className="muted">Potvrda nove prijave i svaka promjena statusa prijava koje pratite.</small>
+      </label>
       <button className="btn btn-primary" disabled={busy}>Spremi promjene</button>
     </form>
   )

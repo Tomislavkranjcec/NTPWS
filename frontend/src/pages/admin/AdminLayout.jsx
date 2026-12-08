@@ -39,6 +39,9 @@ export function AdminDashboard() {
         <>
           <h2>Prijave</h2>
           <div className="kpis">
+            {data.reports.department && (
+              <Link to="/admin/prijave?sluzba=moja&status=otvorene" className="kpi kpi-action"><span>Otvorene za moju službu · {data.reports.department}</span><strong>{data.reports.myDepartment}</strong></Link>
+            )}
             <Link to="/admin/prijave?status=nova" className="kpi"><span>Nove (čekaju obradu)</span><strong>{data.reports.new}</strong></Link>
             <Link to="/admin/prijave?status=potvrdena,u_tijeku" className="kpi"><span>U obradi</span><strong>{data.reports.inProgress}</strong></Link>
             <Link to="/admin/prijave?prioritet=hitna&status=otvorene" className="kpi danger"><span>Hitne</span><strong>{data.reports.urgent}</strong></Link>
