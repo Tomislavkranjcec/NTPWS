@@ -16,6 +16,8 @@ use App\Core\Permissions;
 use App\Core\Response;
 use App\Core\Validator;
 use App\Services\Geocoder;
+use App\Services\Mailer;
+use App\Services\ReportMailer;
 use App\Support\HtmlSanitizer;
 use App\Support\JsonSchemaValidator;
 use App\Support\Str;
@@ -103,6 +105,25 @@ $xml = Response::toXml(['data' => [['id' => 1, 'name' => 'A & B <x>'], ['id' => 
 $doc = new DOMDocument();
 check('XML je dobro oblikovan', @$doc->loadXML($xml, LIBXML_NONET) === true);
 check('posebni znakovi su escapirani', str_contains($xml, 'A &amp; B &lt;x&gt;'));
+
+section('E-pošta (Mailer)');
+$msg = Mailer::build("gradjanin@kvartfix.test", "Prijava 0024: U tijeku\r\nBcc: napadac@example.com", "Čćžšđ – status je promijenjen.");
+[$head, $body] = explode("\r\n\r\n", $msg, 2);
+check('ubacivanje zaglavlja kroz naslov je onemogućeno', !preg_match('/^Bcc:/mi', $head));
+check('naslov s dijakriticima kodiran je kao UTF-8', str_contains($head, 'Subject: ') && preg_match('/^Subject: (=\?UTF-8\?B\?|Prijava)/m', $head) === 1);
+check('tijelo je ispravno base64 kodiran UTF-8', str_contains(base64_decode(str_replace("\r\n", '', $body)), 'Čćžšđ – status'));
+$dir = sys_get_temp_dir() . '/kf-mail-' . bin2hex(random_bytes(3));
+Config::set('mail.transport', 'log');
+Config::set('mail.log_dir', $dir);
+check('način rada „log” sprema poruku', Mailer::send('gradjanin@kvartfix.test', 'Test', 'Tijelo') && count(glob($dir . '/*.eml') ?: []) === 1);
+check('neispravna adresa se ne šalje', Mailer::send("x\r\n@", 'Test', 'Tijelo') === false);
+array_map('unlink', glob($dir . '/*.eml') ?: []);
+@rmdir($dir);
+$report = ['id' => 24, 'reporter_token_hash' => hash('sha256', 'tajna')];
+$sig = ReportMailer::unsubscribeSignature($report);
+check('potpis odjave je stalan za istu prijavu', $sig !== null && $sig === ReportMailer::unsubscribeSignature($report));
+check('potpis odjave ovisi o prijavi', $sig !== ReportMailer::unsubscribeSignature(['id' => 25] + $report));
+check('prijava s računom nema potpis odjave', ReportMailer::unsubscribeSignature(['id' => 24, 'reporter_token_hash' => null]) === null);
 
 section('Vanjski servis (Nominatim) – obrada pogrešaka');
 $lat = 45.0 + mt_rand(1, 9999) / 100000; // nasumična točka da se ne pogodi predmemorija

@@ -77,8 +77,6 @@ $r = $guest->req('GET', '/vijesti?kategorija=radovi-i-promet');
 check('filtriranje po kategoriji', $r['status'] === 200 && array_reduce($r['body']['data'], fn ($c, $n) => $c && $n['category']['slug'] === 'radovi-i-promet', true));
 $r = $guest->req('GET', '/vijesti/7');
 check('neobjavljena (nacrt) vijest -> 404', $r['status'] === 404);
-$r = $guest->req('GET', '/vijesti/najava-novi-modul-za-prijavu-problema-s-javnim-prijevozom');
-check('zakazana (buduća) vijest -> 404', $r['status'] === 404);
 $r = $guest->req('GET', '/prijave/999999');
 check('nepostojeći zapis -> 404', $r['status'] === 404 && ($r['body']['error']['code'] ?? '') === 'NOT_FOUND');
 $r = $guest->req('GET', '/kategorije?format=xml');
@@ -150,6 +148,67 @@ $r = $rf->req('PATCH', "/prijave/{$reportId}", ['status' => 'nova']);
 check('nedopušten prijelaz statusa -> 400', $r['status'] === 400);
 check('referent nema pristup korisnicima -> 403', $rf->req('GET', '/korisnici')['status'] === 403);
 
+section('MVP: prijava bez računa, obavijesti e-poštom i nadležna služba');
+$mailDir = __DIR__ . '/../storage/mail';
+$mailCount = static fn (): int => is_dir($mailDir) ? count(glob($mailDir . '/*.eml') ?: []) : 0;
+$mailsBefore = $mailCount();
+$anon = new Client($BASE);
+$guestReport = [
+    'title' => 'Rupa na nogostupu (test bez računa)', 'description' => 'Testna prijava građanina bez korisničkog računa.',
+    'categoryId' => 1, 'lat' => 45.8131, 'lng' => 15.9772, 'address' => 'Ilica 1, Zagreb', 'addressSource' => 'manual',
+];
+$r = $anon->req('POST', '/prijave', $guestReport);
+check('prijava bez računa i bez e-pošte -> 400', $r['status'] === 400 && isset($r['body']['error']['details']['reporterEmail']));
+$r = $anon->req('POST', '/prijave', $guestReport + ['reporterEmail' => 'gost.api@kvartfix.test', 'reporterName' => 'Test']);
+check('prijava bez računa s e-poštom -> 201', $r['status'] === 201 && ($r['body']['data']['isGuest'] ?? false) === true);
+$guestId = (int) ($r['body']['data']['id'] ?? 0);
+$guestToken = (string) ($r['body']['data']['guestToken'] ?? '');
+check('odgovor vraća jednokratni token za fotografije', strlen($guestToken) === 32);
+$publicGuest = $guest->req('GET', "/prijave/{$guestId}")['body']['data'] ?? [];
+check('e-pošta građanina nije javna', array_key_exists('reporterEmail', $publicGuest) && $publicGuest['reporterEmail'] === null);
+check('prijavljeni korisnik ne šalje kontakt -> 400', $c->req('POST', '/prijave', $guestReport + ['reporterEmail' => 'x@kvartfix.test'])['status'] === 400);
+
+$photo = static fn (?string $token) => (function () use ($BASE, $anon, $guestId, $png, $token) {
+    $ch = curl_init("{$BASE}/prijave/{$guestId}/slike");
+    $headers = ['Accept: application/json', 'X-CSRF-Token: ' . $anon->csrf];
+    if ($token !== null) {
+        $headers[] = 'X-Report-Token: ' . $token;
+    }
+    $jar = (new ReflectionProperty(Client::class, 'jar'))->getValue($anon);
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar,
+        CURLOPT_POSTFIELDS => ['kind' => 'prijava', 'images[]' => new CURLFile($png, 'image/png', 'slika.png')]]);
+    curl_exec($ch);
+    return (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+})();
+check('fotografija bez tokena -> 401', $photo(null) === 401);
+check('fotografija s pogrešnim tokenom -> 401', $photo(str_repeat('0', 32)) === 401);
+check('fotografija s tokenom iz odgovora -> 201', $photo($guestToken) === 201);
+
+// usmjeravanje: referent pripada službi „Gradski ured za promet” (kategorija 1)
+$r = $rf->req('GET', '/prijave?sluzba=moja&perPage=60');
+$deps = array_unique(array_map(static fn ($x) => $x['category']['department'], $r['body']['data'] ?? []));
+check('„moja služba” vraća samo prijave službe referenta', $r['status'] === 200 && $deps === ['Gradski ured za promet']);
+check('nova prijava je u redu službe', in_array($guestId, array_column($r['body']['data'] ?? [], 'id'), true));
+$r = $rf->req('GET', '/notifikacije');
+check('referent službe dobiva obavijest o novoj prijavi', in_array($guestId, array_column($r['body']['data'] ?? [], 'reportId'), true));
+check('služba vidi kontakt građanina', ($rf->req('GET', "/prijave/{$guestId}")['body']['data']['reporterEmail'] ?? null) === 'gost.api@kvartfix.test');
+$adm = new Client($BASE);
+$adm->login('admin@kvartfix.test', $PASS);
+check('„moja služba” bez dodijeljene službe -> 400', $adm->req('GET', '/prijave?sluzba=moja')['status'] === 400);
+
+$r = $rf->req('PATCH', "/prijave/{$guestId}", ['status' => 'u_tijeku', 'note' => 'Ekipa je upućena.']);
+check('promjena statusa prijave bez računa -> 200', $r['status'] === 200);
+if (is_dir($mailDir)) {
+    // potvrda građaninu + poruka službi + promjena statusa (način rada mail.transport = 'log')
+    check('poslane poruke: potvrda, služba, promjena statusa', $mailCount() - $mailsBefore >= 3, (string) ($mailCount() - $mailsBefore));
+}
+check('odjava obavijesti s pogrešnim potpisom -> 403', $anon->req('POST', "/prijave/{$guestId}/odjava-obavijesti", ['potpis' => str_repeat('a', 64)])['status'] === 403);
+
+$r = $c->req('PATCH', '/profil', ['firstName' => 'Test', 'lastName' => 'Korisnik', 'emailNotifications' => false]);
+check('korisnik isključuje obavijesti e-poštom -> 200', $r['status'] === 200 && $r['body']['data']['emailNotifications'] === false);
+check('administrator briše prijavu bez računa -> 204', $adm->req('DELETE', "/prijave/{$guestId}")['status'] === 204);
+
 section('Urednik i vijesti');
 $ed = new Client($BASE);
 $ed->login('urednik@kvartfix.test', $PASS);
@@ -160,6 +219,12 @@ check('stvaranje vijesti (nacrt) -> 201', $r['status'] === 201 && $r['body']['da
 check('HTML je sanitiziran', !str_contains($r['body']['data']['content'] ?? '', 'script'));
 $newsId = $r['body']['data']['id'] ?? 0;
 $slug = $r['body']['data']['slug'] ?? '';
+// zakazana objava: test stvara vlastitu vijest s datumom u budućnosti (ne oslanja se na testne podatke)
+$r = $ed->req('POST', '/vijesti', ['title' => 'Zakazana testna vijest', 'summary' => 'Sažetak zakazane vijesti', 'content' => '<p>Sadržaj zakazane testne vijesti.</p>', 'categoryId' => 1,
+    'status' => 'published', 'publishedAt' => date('c', time() + 30 * 86400)]);
+$scheduledId = $r['body']['data']['id'] ?? 0;
+check('zakazana (buduća) vijest nije javna -> 404', $r['status'] === 201 && $guest->req('GET', "/vijesti/{$scheduledId}")['status'] === 404);
+$ed->req('DELETE', "/vijesti/{$scheduledId}");
 check('nacrt nije javno dostupan -> 404', $guest->req('GET', "/vijesti/{$slug}")['status'] === 404);
 $r = $ed->req('PATCH', "/vijesti/{$newsId}", ['status' => 'published']);
 check('objava vijesti -> 200', $r['status'] === 200 && $r['body']['data']['status'] === 'published');
