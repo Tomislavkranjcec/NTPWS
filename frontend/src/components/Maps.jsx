@@ -47,7 +47,11 @@ function Tiles() {
   // Kontejner karte može promijeniti veličinu nakon montiranja (raspored se slegne);
   // Leaflet to sam ne primijeti, pa vektorska podloga ostane uska.
   useEffect(() => {
-    const ro = new ResizeObserver(() => map.invalidateSize({ pan: false }))
+    // pri napuštanju stranice kontejner se smanji na 0 – tada ne mjeriti (sloj karte se već uklanja)
+    const ro = new ResizeObserver(() => {
+      const el = map.getContainer()
+      if (el.isConnected && el.offsetWidth > 0) map.invalidateSize({ pan: false })
+    })
     ro.observe(map.getContainer())
     return () => ro.disconnect()
   }, [map])
