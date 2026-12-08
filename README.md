@@ -11,7 +11,7 @@ Semestralni projekt iz kolegija *Napredno web projektiranje web servisa*.
 | **Problem** | Prijave završavaju u e-mailovima i pozivima bez povratne informacije; službe dobivaju duplikate bez točne lokacije. |
 | **Korisnici** | građani (posjetitelji i registrirani korisnici), komunalni referenti, urednici, administrator |
 | **Backend** | PHP 8.2, vlastita struktura (bez frameworka), MySQL/MariaDB, PDO |
-| **Frontend** | React 19 + Vite, React Router, Leaflet (karte), TipTap (uređivač teksta) |
+| **Frontend** | React 19 + Vite, React Router, Leaflet + MapLibre (vektorska podloga [OpenFreeMap](https://openfreemap.org/) u bojama aplikacije), TipTap (uređivač teksta) |
 | **Vlastiti API** | REST `/api/v1`, JSON (zadano) i XML (`?format=xml` ili `Accept: application/xml`) |
 | **Vanjski servis** | [OpenStreetMap Nominatim](https://nominatim.org/) – koordinate ↔ adresa |
 
@@ -133,7 +133,7 @@ backend/
     Core/            Router, Request, Response, Database, Session, Auth, Csrf, Permissions, Validator, RateLimiter
     Controllers/     HTTP sloj – validacija ulaza, provjera ovlasti, odgovor
     Repositories/    pristup bazi (samo pripremljeni upiti)
-    Services/        Geocoder (Nominatim), ImageStorage, Notifier, ActivityLog
+    Services/        Geocoder (Nominatim), ImageStorage, Notifier, Mailer, ReportMailer, ActivityLog
     Support/         HtmlSanitizer, JsonSchemaValidator, Paginator, Str
     routes.php       popis API ruta
   config/            config.example.php (config.php nije u repozitoriju)
